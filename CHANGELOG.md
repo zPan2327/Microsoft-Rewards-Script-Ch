@@ -5,6 +5,33 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.6] - 2026-12-05
+
+主题：**修复移动端可领取奖励积分静默漏领、OAuth / App 数据读取缺少重试**，并配套仪表盘文案。
+
+### 修复
+
+- **可领取积分接口回退**（`src/rewards/shared/activities/ClaimBonusPoints.ts`）
+  移动端 `/dashboard` 的 RSC payload 有时不含 `pointClaim`，原逻辑直接跳过领取。现在先读
+  rewards 用户数据的 `pointClaimBannerPromotion`，用 `pointProgressMax - pointProgress` 计算可领取积分；
+  日志新增 `claimableSource` 标明来源（dashboard-payload / rewards-api）。
+  当用户数据读取成功但确实没有领取横幅时按 0 处理（正常跳过），不再误报「部分完成」。
+- **OAuth code 解析重试**（`src/browser/auth/methods/MobileAccessLogin.ts`）
+  由 1 次改为最多 2 次（间隔 1.5 秒），避免 token 尚未就绪就跳过全部 App 活动。
+- **App 数据读取重试**（`src/rewards/app/AppActivityRunner.ts`）
+  `getDashboard()` 最多 3 次（间隔 1s / 2s）；401 立即清 token 停止，其他错误重试后才记
+  `app-data-unavailable`。
+
+### 配套仪表盘
+
+对应 [rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n) `v2.2.0-i18n.11`：
+新增日志译文（接口回退 / OAuth 重试 / 无领取横幅）、App 分组与「可赚积分」文案、日志多行摘要正常换行显示。
+
+### 验证
+
+- `tsc --noEmit` / ESLint / Prettier 通过；`npm test` 17/17
+- 单账号实机运行：移动端 token 与 App 数据读取正常，可领取积分按 0 正常跳过
+
 ## [5.0.0-ch.5] - 2026-12-05
 
 主题：**修复登录阶段输入框定位器与页面实际选择器不一致导致的登录超时**。

@@ -22,18 +22,38 @@ export class AppActivityRunner {
         if (!enabled) return prepared
 
         if (this.bot.accessTokens.mobile) {
-            try {
-                prepared.data = await this.bot.appPlatform.getDashboard()
-                prepared.earnable = await this.bot.appPlatform.getEarnablePoints(prepared.data)
-            } catch (error) {
-                if (error instanceof HttpError && error.status === 401) this.bot.accessTokens.mobile = ''
+            const maxAttempts = 3
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
                 this.bot.signal.throwIfAborted()
-                this.bot.logger.warn(
-                    this.bot.isMobile,
-                    'LOGIN-APP',
-                    `App data unavailable; skipping app activities | ${error instanceof Error ? error.message : String(error)}`
-                )
-                prepared.data = null
+                try {
+                    prepared.data = await this.bot.appPlatform.getDashboard()
+                    prepared.earnable = await this.bot.appPlatform.getEarnablePoints(prepared.data)
+                    break
+                } catch (error) {
+                    const isUnauthorized = error instanceof HttpError && error.status === 401
+                    if (isUnauthorized) this.bot.accessTokens.mobile = ''
+                    this.bot.signal.throwIfAborted()
+                    const message = error instanceof Error ? error.message : String(error)
+                    if (attempt < maxAttempts && !isUnauthorized) {
+                        this.bot.logger.debug(
+                            this.bot.isMobile,
+                            'LOGIN-APP',
+                            `App data read failed, retrying | attempt=${attempt}/${maxAttempts} | ${message}`
+                        )
+                        await this.bot.utils.wait(1000 * attempt)
+                        continue
+                    }
+                    this.bot.logger.warn(
+                        this.bot.isMobile,
+                        'LOGIN-APP',
+                        `App data unavailable; skipping app activities | attempts=${attempt}/${maxAttempts}` +
+                            (isUnauthorized ? ' | token rejected' : '') +
+                            ` | ${message}`
+                    )
+                    prepared.data = null
+                    prepared.earnable = null
+                    break
+                }
             }
         }
         if (!this.bot.accessTokens.mobile || !prepared.data) {

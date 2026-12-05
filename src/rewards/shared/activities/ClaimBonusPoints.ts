@@ -43,7 +43,8 @@ export class ClaimBonusPoints extends BaseActivity {
                 this.bot.isMobile,
                 'CLAIM-BONUS-POINTS',
                 `Starting ClaimBonusPoints | transport=api | rewardsMode=${this.bot.config.rewardsMode}` +
-                    ` | claimablePoints=${before.claimable ?? 'unknown'} | currentBalance=${oldBalance}`
+                    ` | claimablePoints=${before.claimable ?? 'unknown'} | claimableSource=${before.claimableSource ?? 'unknown'}` +
+                    ` | currentBalance=${oldBalance}`
             )
             const backgroundActive = this.bot.accountState.backgroundRewardsActive
             const server = new ServerActions(this.bot)
@@ -170,6 +171,47 @@ export class ClaimBonusPoints extends BaseActivity {
         }
     }
 
+    /**
+     * The mobile /dashboard RSC payload sometimes omits `pointClaim` entirely.
+     * Fall back to the Rewards user-data API, where the same value is exposed
+     * through the claim banner promotion, instead of silently skipping the claim.
+     */
+    private async claimablePointsFromApi(): Promise<number | null> {
+        try {
+            const data = await this.bot.rewards.getDashboardData()
+            const banner = data.dashboard.pointClaimBannerPromotion
+            if (!banner) {
+                // 数据源读取成功但没有领取横幅：说明服务端本次未提供可领取奖励，
+                // 按 0 处理（正常跳过），不要再把它记成「无法确认/部分完成」。
+                this.bot.logger.debug(
+                    this.bot.isMobile,
+                    'CLAIM-BONUS-POINTS',
+                    `No point-claim banner in ${data.sourceInfo.source} data; treating claimable as 0`
+                )
+                return 0
+            }
+
+            const max = banner.pointProgressMaxKnown === false ? null : pointValue(banner.pointProgressMax)
+            const progress = banner.pointProgressKnown === false ? null : pointValue(banner.pointProgress)
+            let claimable = max !== null && progress !== null ? Math.max(0, max - progress) : null
+            if (claimable === null) {
+                for (const key of ['points', 'claimable', 'claimablePoints']) {
+                    claimable = pointValue(banner.attributes?.[key])
+                    if (claimable !== null) break
+                }
+            }
+            return claimable !== null && Number.isSafeInteger(claimable) ? claimable : null
+        } catch (error) {
+            this.bot.signal.throwIfAborted()
+            this.bot.logger.debug(
+                this.bot.isMobile,
+                'CLAIM-BONUS-POINTS',
+                `Claimable bonus API fallback unavailable | ${error instanceof Error ? error.message : String(error)}`
+            )
+            return null
+        }
+    }
+
     private async readClaimPage(page?: Page) {
         const url = URLs.rewards.dashboard
         const response = await this.bot.requestClient.request<string>(
@@ -192,9 +234,25 @@ export class ClaimBonusPoints extends BaseActivity {
             await this.bot.sessionState.applyResponseCookies(url, response.headers['set-cookie'])
         if (response.status < 200 || response.status >= 300)
             throw new Error(`Claim state request failed | status=${response?.status ?? 'unknown'}`)
+
+        let claimable = this.bot.pageParser.claimablePointsFromPayload(response.data)
+        let claimableSource = claimable === null ? null : 'dashboard-payload'
+        if (claimable === null) {
+            const fallback = await this.claimablePointsFromApi()
+            if (fallback !== null) {
+                claimable = fallback
+                claimableSource = 'rewards-api'
+                this.bot.logger.debug(
+                    this.bot.isMobile,
+                    'CLAIM-BONUS-POINTS',
+                    `Claimable bonus resolved from API fallback | claimablePoints=${fallback}`
+                )
+            }
+        }
         return {
             html: response.data,
-            claimable: this.bot.pageParser.claimablePointsFromPayload(response.data),
+            claimable,
+            claimableSource,
             balance: this.bot.pageParser.availablePointsFromPayload(response.data)
         }
     }

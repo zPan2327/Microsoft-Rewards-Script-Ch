@@ -41,7 +41,17 @@ export class MobileAccessLogin {
                 `Auth URL constructed: ${authorizeUrl.origin}${authorizeUrl.pathname}`
             )
 
-            const code = await this.resolveCodeViaBrowser(authorizeUrl)
+            let code = ''
+            for (let attempt = 1; attempt <= 2; attempt++) {
+                code = await this.resolveCodeViaBrowser(authorizeUrl)
+                if (code) break
+                this.bot.logger.warn(
+                    this.bot.isMobile,
+                    'LOGIN-APP',
+                    `OAuth code not resolved | attempt=${attempt}/2 | retrying after a short wait`
+                )
+                if (attempt < 2) await this.bot.utils.wait(1500)
+            }
 
             if (!code) {
                 this.bot.logger.warn(
