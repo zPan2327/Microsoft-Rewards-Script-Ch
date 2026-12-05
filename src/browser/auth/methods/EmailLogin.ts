@@ -18,10 +18,16 @@ export class EmailLogin {
         try {
             this.bot.signal.throwIfAborted()
             const timeout = browserTimeout(this.bot)
-            const input = page.locator(`input[type="${field}"]:visible`).first()
+            // 与 LoginStateDetector 的检测口径保持一致：微软登录页的邮箱/密码框可能不带
+            // type=email/password 属性，提交按钮也可能不是 type=submit。兼容新旧两种选择器。
+            const fieldSelector =
+                field === 'email'
+                    ? ':is(input#usernameEntry, input[type="email"]):visible'
+                    : ':is([data-testid="passwordEntry"], input[type="password"]):visible'
+            const input = page.locator(fieldSelector).first()
             await input.waitFor({ state: 'visible', timeout })
             await input.fill(value, { timeout })
-            const submit = 'button[type="submit"]:visible'
+            const submit = ':is(button[data-testid="primaryButton"], button[type="submit"]):visible'
             await page.locator(submit).first().waitFor({ state: 'visible', timeout })
             if (!(await this.bot.browser.utils.click(page, submit))) throw new Error(`Could not submit ${field}`)
             this.bot.logger.debug(this.bot.isMobile, label, `${field === 'email' ? 'Email' : 'Password'} submitted`)
