@@ -5,6 +5,29 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.5] - 2026-12-05
+
+主题：**修复登录阶段输入框定位器与页面实际选择器不一致导致的登录超时**。
+
+### 修复
+
+- **登录输入框 / 提交按钮选择器对齐**（`src/browser/auth/methods/EmailLogin.ts`）
+  状态检测器 `LoginStateDetector` 用 `input#usernameEntry`（邮箱）、`[data-testid="passwordEntry"]`（密码）、
+  `button[data-testid="primaryButton"]`（提交）判断微软登录页状态，但填充逻辑 `EmailLogin.submitField`
+  却用通用的 `input[type="email"]` / `input[type="password"]` / `button[type="submit"]`。
+  微软新版登录页的邮箱框不带 `type="email"` 属性，导致检测器识别到 `EMAIL_INPUT`、
+  填充却永远匹配不到元素，等满 `globalTimeout`（180s）后抛出
+  `locator.fill: Timeout 180000ms exceeded` 并报 `Login failed or aborted at state: EMAIL_INPUT`。
+  三处选择器改为 `:is()` 兼容写法，同时覆盖新旧两种页面结构；与 J1900 等硬件性能无关。
+- 新增 `test/login-selectors.test.cjs` 静态测试，锁定填充选择器与状态检测器口径一致，防止回归。
+
+### 验证
+
+- `tsc` / `eslint` / `prettier` 检查通过，`npm run build` 构建成功
+- `npm test` 17/17、`npm run test:china` 7/7 全部通过
+
+详见 [Issue #1](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/issues/1)。
+
 ## [5.0.0-ch.4] - 2026-11-06
 
 主题：**修复中国大陆环境下桌面搜索必然超时**。
