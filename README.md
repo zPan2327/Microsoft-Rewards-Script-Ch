@@ -5,6 +5,8 @@
 [![Container](https://img.shields.io/badge/ghcr.io-microsoft--rewards--script--v5-2496ED?logo=docker&logoColor=white)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/pkgs/container/microsoft-rewards-script-v5)
 ![Node](https://img.shields.io/badge/node-%3E%3D24-green)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/zPan2327/Microsoft-Rewards-Script-Ch?style=flat)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/stargazers)
+[![Forks](https://img.shields.io/github/forks/zPan2327/Microsoft-Rewards-Script-Ch?style=flat)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/forks)
 
 基于 [TheNetsky/Microsoft-Rewards-Script](https://github.com/TheNetsky/Microsoft-Rewards-Script) **v5.0.0** 的国内本地化版本。
 上游 v5 是一次彻底重构（分层架构 + `api` 任务模式 + 重写 Control API），本版在**不改动其架构**的前提下，
@@ -97,7 +99,7 @@ ch.4 起：`counters.mobileSearch === undefined` 记为 `skipped`（`offer-not-p
 `Mobile search quota | unavailable (skipped)`，不再计入未完成项；字段存在但数值异常时仍按原逻辑记 `unconfirmed`。
 
 真实跑批里这一行已从 WARN 变成 INFO：`移动端搜索配额 | 不可用（已跳过） | 获得积分：0`
-（面板 `v2.0.1-i18n.7` 渲染），账户结束时也不再把它列进「部分完成」的原因。
+（面板 `v2.2.0-i18n.10` 渲染），账户结束时也不再把它列进「部分完成」的原因。
 
 > 两条改动的逐文件说明见 [PATCHES.md](PATCHES.md) 第 11、12 节，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -263,17 +265,18 @@ ACCOUNT_2_LANG_CODE=zh-CN
 > **[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 > 本仓库的**官方配套仪表盘**（简体中文 / i18n 版）
 >
-> 日志正文与标题在界面上实时中文化（短语 + 字段名 + 枚举值字典，实机日志严格口径覆盖 94%），
+> 日志正文与标题在界面上实时中文化（短语 + 字段名 + 枚举值字典，从机器人源码建库，
+> 源码覆盖率 **日志 97% / 错误 92%**，未命中原样回退），另含统一词表消除同词异译；
 > 双语可切换：English 模式不出中文、简体中文模式不出英文。
 > 数据层（`message` 字段、CSV 导出、parser）仍是英文原文，可直接复制到 issue 里排查。
 
-界面预览（脚本 `5.0.0-ch.4` + 面板 `v2.0.1-i18n.7` 实机，深色模式 / 简体中文）：
+界面预览（脚本 `5.0.0-ch.4` + 面板 `v2.2.0-i18n.10` 实机，深色模式 / 简体中文；账号均为 `ACCOUNT_N` 脱敏）：
 
-![仪表盘总览：运行状态、积分统计与账号时间轴](./docs/images/dashboard-overview.png)
+![账号页：批量运行、展开状态与活动状态](./docs/images/dashboard-accounts.png)
 
 ![实时日志：界面中文、数据层英文，可按级别与关键词过滤](./docs/images/dashboard-logs.png)
 
-两个仓库**配套使用**。版本对应关系：脚本 `5.0.0-ch.4` ↔ 面板 `v2.0.1-i18n.7`
+两个仓库**配套使用**。版本对应关系：脚本 `5.0.0-ch.4` ↔ 面板 `v2.2.0-i18n.10`
 （脚本改判定与口径，面板补对应中文文案）；逐版本记录见 [CHANGELOG.md](./CHANGELOG.md)。
 仪表盘侧的改动清单见 [rewards-dashboard-i18n 的发布说明](https://github.com/zPan2327/rewards-dashboard-i18n/releases)。
 
