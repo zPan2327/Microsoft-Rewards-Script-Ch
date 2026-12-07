@@ -5,12 +5,37 @@ import type { LoginContext } from '../LoginContext'
 import { canPromptForInput, getErrorMessage, promptInput, waitForInputResponse } from './LoginUtils'
 
 export class RecoveryLogin {
+    // 备用邮箱页的输入框形态不统一，按优先级逐个尝试：
+    //   1) 专用 id / proof-confirmation 容器内的 input —— 最可靠
+    //   2) 可见的 type=email 且不是 #usernameEntry —— 验证框换了 id、旧账号视图还残留的情况
+    //   3) 任意可见 type=email —— 验证框直接复用 #usernameEntry 的情况（issue #1 实战 / 上游 #651）
+    // 不能直接用第 3 项兜底：过渡动画期间旧的 #usernameEntry 往往在 DOM 里更靠前，
+    // .first() 会命中它，把备用邮箱填成登录账号。
+    private readonly inputSelectorPriority = [
+        'input#proof-confirmation-email-input, input[data-testid="proof-confirmation"], [data-testid="proof-confirmation"] input',
+        'input[type="email"]:not(#usernameEntry)',
+        'input[type="email"]'
+    ]
+    // 只用于 waitForInputResponse 判断「输入框是否还在」
     private readonly textInputSelector =
-        'input#proof-confirmation-email-input, input[data-testid="proof-confirmation"], [data-testid="proof-confirmation"] input'
+        'input#proof-confirmation-email-input, input[data-testid="proof-confirmation"], [data-testid="proof-confirmation"] input, input[type="email"]'
     private readonly maxManualSeconds = 60
     private readonly maxManualAttempts = 5
 
     constructor(private bot: LoginContext) {}
+
+    private async resolveInput(page: Page, timeout: number) {
+        const deadline = Date.now() + timeout
+        do {
+            for (const selector of this.inputSelectorPriority) {
+                const locator = page.locator(`:is(${selector}):visible`).first()
+                if (await locator.count().catch(() => 0)) return locator
+            }
+            this.bot.signal.throwIfAborted()
+            await this.bot.utils.wait(100)
+        } while (Date.now() < deadline)
+        return null
+    }
 
     private async fillEmail(page: Page, email: string): Promise<boolean> {
         try {
@@ -18,8 +43,8 @@ export class RecoveryLogin {
 
             this.bot.signal.throwIfAborted()
             const timeout = browserTimeout(this.bot)
-            const input = page.locator(`:is(${this.textInputSelector}):visible`).first()
-            await input.waitFor({ state: 'visible', timeout })
+            const input = await this.resolveInput(page, timeout)
+            if (!input) throw new Error('Recovery email input not found')
             await ghostClick(page, input, timeout, this.bot.signal)
             await input.fill(email, { timeout })
             await input.press('Enter', { timeout })

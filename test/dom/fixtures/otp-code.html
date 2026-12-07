@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <title>fixture: 邮箱验证码页（account 2 卡住的 OTP_CODE_ENTRY）</title>
+        <style>
+            body { font-family: 'Segoe UI', sans-serif; margin: 40px; }
+            .card { width: 440px; }
+            input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; }
+            button { padding: 8px 20px; }
+        </style>
+    </head>
+    <body>
+        <div class="card" data-testid="identityBanner">
+            <img data-testid="accessibleImg" alt="logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+            <h1 data-testid="title">输入代码</h1>
+            <!-- 这里也有掩码邮箱，但它是「已发送代码」提示，不是备用邮箱验证页 -->
+            <div data-testid="subtitle">我们已向 *****@qq.com 发送了代码</div>
+            <form>
+                <div data-testid="codeEntry">
+                    <input id="otc-confirmation-input" name="otc" type="text" inputmode="numeric" data-kind="otp-code" />
+                </div>
+                <a id="back-button" href="#">返回</a>
+                <button data-testid="primaryButton" type="button">下一步</button>
+            </form>
+        </div>
+    </body>
+</html>

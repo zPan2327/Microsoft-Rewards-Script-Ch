@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <title>fixture: 备用邮箱验证页（复用 #usernameEntry，无 proof-confirmation 容器）</title>
+        <style>
+            body { font-family: 'Segoe UI', sans-serif; margin: 40px; }
+            .card { width: 440px; }
+            input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; }
+            button { padding: 8px 20px; }
+        </style>
+    </head>
+    <body>
+        <div class="card" data-testid="identityBanner">
+            <img data-testid="accessibleImg" alt="logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+            <h1 data-testid="title">验证你的电子邮件</h1>
+            <!-- 关键：副标题带「应以 "39" 开头」的掩码/前缀提示 -->
+            <div data-testid="subtitle">
+                为了确认是你本人，请输入与此帐户关联的备选电子邮件。它应以 "39" 开头。
+            </div>
+            <form>
+                <!-- 关键：验证框直接复用 id=usernameEntry（对应 tpc188 的 ch.7 仍然漏判的情况） -->
+                <input id="usernameEntry" name="proof-confirmation-email-input" type="email" data-kind="alternate-email" />
+                <span role="alert" hidden></span>
+                <button data-testid="primaryButton" type="button">下一步</button>
+            </form>
+        </div>
+    </body>
+</html>

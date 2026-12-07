@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <title>fixture: 备用邮箱验证页（专用 id + 过渡期旧视图残留）</title>
+        <style>
+            body { font-family: 'Segoe UI', sans-serif; margin: 40px; }
+            .card { width: 440px; }
+            input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; }
+            button { padding: 8px 20px; }
+        </style>
+    </head>
+    <body>
+        <!-- 旧视图还没动画退场：同时可见的 #usernameEntry（上游 #651 描述的过渡窗口） -->
+        <div class="card" data-testid="identityBanner">
+            <img data-testid="accessibleImg" alt="logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+            <div data-testid="subtitle">输入与此帐户关联的备选电子邮件</div>
+            <input id="usernameEntry" name="loginfmt" type="email" data-kind="account-stale" />
+        </div>
+        <div class="card" data-testid="proof-confirmation">
+            <input id="proof-confirmation-email-input" name="proof" type="email" data-kind="alternate-email" />
+        </div>
+        <button data-testid="primaryButton" type="button">下一步</button>
+    </body>
+</html>

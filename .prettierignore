@@ -2,3 +2,6 @@ dist/
 node_modules/
 sessions/
 diagnostics/
+
+# 登录页 DOM 复刻夹具：手写紧凑结构，不做格式化
+test/dom/fixtures/

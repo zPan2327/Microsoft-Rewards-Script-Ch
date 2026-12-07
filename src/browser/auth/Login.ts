@@ -27,6 +27,15 @@ type SignInMethodOption = {
 
 type SignInMethodType = 'PASSWORD' | 'AUTHENTICATOR' | 'EMAIL' | 'PASSKEY' | 'TOTP' | 'UNKNOWN'
 
+// 微软「备选电子邮件不匹配」提示的判定：中英文都要覆盖，同时必须命中「备用邮箱」和「不匹配」，
+// 避免把其它错误（密码错误、账号锁定提示）误判成可自愈的备用邮箱问题。
+function isAlternateEmailMismatch(message: string): boolean {
+    const mentionsAlternateEmail =
+        /备选电子?邮件|备用电子?邮件|备选邮箱|备用邮箱|alternate\s+e-?mail|secondary\s+e-?mail/i.test(message)
+    const mentionsMismatch = /不匹配|不一致|doesn'?t\s+match|not\s+match|mismatch/i.test(message)
+    return mentionsAlternateEmail && mentionsMismatch
+}
+
 export class Login {
     private lastDetectedState = ''
     emailLogin: EmailLogin
@@ -38,6 +47,7 @@ export class Login {
     private readonly capturedUnknownUrls = new Set<string>()
     private signInMethodsLogged = false
     private passwordlessMethodSelected = false
+    private recoveryMismatchRetried = false
 
     private readonly selectors = LOGIN_SELECTORS
 
@@ -56,6 +66,7 @@ export class Login {
             this.capturedUnknownUrls.clear()
             this.signInMethodsLogged = false
             this.passwordlessMethodSelected = false
+            this.recoveryMismatchRetried = false
             this.bot.logger.info(this.bot.isMobile, 'LOGIN', 'Starting login process')
 
             await page
@@ -72,6 +83,9 @@ export class Login {
             let loggedIn = false
             let previousState: LoginState = 'UNKNOWN'
             let sameStateCount = 0
+            // 状态访问次数：OTP 页和「后退 → 重新输入邮箱 → 又回到 OTP」会互相抵消，
+            // sameStateCount 的连续同状态保护抓不到这种 2 状态循环（issue #1 账号 2）。
+            const stateVisits = new Map<LoginState, number>()
 
             const deadline = Date.now() + 10 * 60 * 1000
             while (iteration < maxIterations) {
@@ -86,6 +100,24 @@ export class Login {
                 if (page.url() !== detected.url) continue
                 const { state } = detected
                 this.bot.logger.debug(this.bot.isMobile, 'LOGIN', `Current state: ${state}`)
+
+                const visits = (stateVisits.get(state) ?? 0) + 1
+                stateVisits.set(state, visits)
+                if (state === 'OTP_CODE_ENTRY' && visits >= 3) {
+                    // 邮箱/短信验证码只存在于账号本人的收件箱，脚本没有读取能力。
+                    // 之前会在「OTP → 后退 → 邮箱输入 → OTP」之间空转到迭代上限，最后只报
+                    // Login timeout，定位成本很高；这里明确快速失败（issue #1 账号 2）。
+                    this.bot.logger.error(
+                        this.bot.isMobile,
+                        'LOGIN',
+                        'Verification code page keeps coming back; the script cannot read email/SMS codes'
+                    )
+                    throw new Error(
+                        'Login requires an email or SMS verification code that the script cannot read: ' +
+                            'add a password or totpSecret for this account, or sign in once in a trusted ' +
+                            'environment and reuse the saved session'
+                    )
+                }
 
                 if (state !== previousState && previousState !== 'UNKNOWN') {
                     this.bot.logger.debug(this.bot.isMobile, 'LOGIN', `State transition: ${previousState} → ${state}`)
@@ -289,6 +321,22 @@ export class Login {
         })
     }
 
+    /**
+     * 等待当前视图真正离开某个状态。
+     * Fluent 登录页切换视图不改变 URL，只在 DOM 里换组件，所以只能靠状态轮询判断；
+     * 用于避免在视图过渡窗口内重复填表（issue #1）。
+     */
+    private async waitForStateToChange(page: Page, state: LoginState, timeout = 10000): Promise<boolean> {
+        const deadline = Date.now() + timeout
+        while (Date.now() < deadline) {
+            this.bot.signal.throwIfAborted()
+            const detected = await this.detectCurrentState(page)
+            if (detected.state !== state) return true
+            await this.bot.utils.wait(200)
+        }
+        return false
+    }
+
     private async tryClick(page: Page, selector: string, label: string, timeout = 2000): Promise<boolean> {
         const found = await page.waitForSelector(selector, { state: 'visible', timeout }).catch(() => null)
         if (!found) return false
@@ -327,6 +375,29 @@ export class Login {
                 const alertEl = page.locator(this.selectors.errorAlert)
                 const errorMsg = await alertEl.innerText().catch(() => 'Unknown Error')
                 this.bot.logger.error(this.bot.isMobile, 'LOGIN', `Account error: ${errorMsg}`)
+
+                // 备用邮箱填错时微软停在错误提示上而不是退回验证页。既然账号配置了
+                // recoveryEmail，这就属于可自愈的失败：重填一次，别直接判账号失败（issue #1）。
+                if (!this.recoveryMismatchRetried && account?.recoveryEmail && isAlternateEmailMismatch(errorMsg)) {
+                    this.recoveryMismatchRetried = true
+                    this.bot.logger.warn(
+                        this.bot.isMobile,
+                        'LOGIN',
+                        'Alternate email mismatch; retrying with the configured recovery email'
+                    )
+                    try {
+                        await this.recoveryLogin.handle(page, account.recoveryEmail)
+                        return true
+                    } catch (retryError) {
+                        // 重试也失败就按微软原始错误抛出，保留最早、最可定位的失败原因
+                        this.bot.logger.warn(
+                            this.bot.isMobile,
+                            'LOGIN',
+                            `Recovery email retry failed: ${retryError instanceof Error ? retryError.message : String(retryError)}`
+                        )
+                    }
+                }
+
                 throw new Error(`Microsoft login error: ${errorMsg}`)
             }
 
@@ -334,10 +405,32 @@ export class Login {
                 return true
 
             case 'EMAIL_INPUT': {
+                // 安全阀：状态判定为 EMAIL_INPUT，但页面上根本没有微软的账号输入框
+                // （备用邮箱/验证视图会复用 input[type=email]，issue #1）。
+                // 绝不能把主邮箱填进验证框，直接交给备用邮箱流程。
+                if (!(await this.checkSelector(page, this.selectors.emailEntry))) {
+                    this.bot.logger.warn(
+                        this.bot.isMobile,
+                        'LOGIN',
+                        'EMAIL_INPUT detected without #usernameEntry; treating it as an alternate email page'
+                    )
+                    await this.recoveryLogin.handle(page, account?.recoveryEmail)
+                    return true
+                }
+
                 this.bot.logger.debug(this.bot.isMobile, 'LOGIN', 'Entering email')
                 const result = await this.emailLogin.enterEmail(page, account.email)
                 if (result !== 'ok') return false
                 await this.waitForIdle(page, 'after email entry')
+                // 微软 Fluent 登录页是 SPA：切视图不改 URL，提交后旧视图会短暂残留。
+                // 不等视图真的离开就进入下一轮，会把主邮箱重复填进刚出现的验证框（issue #1）。
+                if (!(await this.waitForStateToChange(page, 'EMAIL_INPUT'))) {
+                    this.bot.logger.warn(
+                        this.bot.isMobile,
+                        'LOGIN',
+                        'Email view is still visible after submit; continuing with the next state check'
+                    )
+                }
                 this.bot.logger.debug(this.bot.isMobile, 'LOGIN', 'Email entered successfully')
                 return true
             }

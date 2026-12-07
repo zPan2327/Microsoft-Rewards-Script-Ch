@@ -1,4 +1,4 @@
-# Microsoft Rewards Script · 中文版（v5.0.0-ch.7）
+# Microsoft Rewards Script · 中文版（v5.0.0-ch.8）
 
 [![CI](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/actions/workflows/ci.yml/badge.svg?branch=v5-china)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zPan2327/Microsoft-Rewards-Script-Ch?label=release&color=blue)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/releases)
@@ -14,7 +14,7 @@
 
 - 上游基线：`TheNetsky/Microsoft-Rewards-Script` 分支 `v5`，commit `eac1718`，版本 5.0.0（2026-10-31）
 - 灵感来源：[chiihero/Microsoft-Rewards-Script](https://github.com/chiihero/Microsoft-Rewards-Script)（国内本地化思路与接口契约参考）
-- 本版版本：`5.0.0-ch.7`（变更记录见 [CHANGELOG.md](CHANGELOG.md)）
+- 本版版本：`5.0.0-ch.8`（变更记录见 [CHANGELOG.md](CHANGELOG.md)）
 - 许可：GPL-3.0-or-later（与原项目一致，分发修改版需同样开源）
 
 > 与上游的完整差异（逐文件）见 [PATCHES.md](PATCHES.md)；上游同步流程见 [UPSTREAM.md](UPSTREAM.md)。
@@ -41,6 +41,23 @@
 | `rewardsMode: api`     | ✅                   | ✅   | 原样保留，未改动                                  |
 | Control API（28 端点） | ✅                   | ✅   | 原样保留                                          |
 | 会话库 / 分层架构      | ✅                   | ✅   | 原样保留                                          |
+
+### ch.8：登录流程健壮性（[Issue #1](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/issues/1)）
+
+这条链路上的缺陷**全部继承自上游 v5**（`Login.ts` / `RecoveryEmailLogin.ts` / `Totp2FALogin.ts` 与上游逐字节相同）：
+
+| 缺陷                                                                                                   | 表现                                                                  | ch.8 处理                                         |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------- |
+| 备用邮箱页只认 `proof-confirmation` 容器                                                               | 判成 `EMAIL_INPUT`，主邮箱被填进验证框 → 微软报「备选电子邮件不匹配」 | 改为「非账号框的邮箱框」+「副标题掩码提示」双特征 |
+| 账号框填充含通用 `input[type="email"]`                                                                 | 同上，是填错框的直接原因                                              | 收窄为 `input#usernameEntry:visible`              |
+| 登录页是 SPA，切视图不改 URL                                                                           | 过渡期重复提交邮箱                                                    | 提交后等待状态真正离开 `EMAIL_INPUT`              |
+| 验证码页无访问次数上限                                                                                 | 在 OTP 页与邮箱页之间空转到 25 轮才报 `Login timeout`                 | 第 3 次出现即快速失败并说明原因                   |
+| TOTP 输入框只等 500ms（上游 [#651](https://github.com/TheNetsky/Microsoft-Rewards-Script/issues/651)） | 动画期验证码填进隐藏的 `otc` 域，配了 `totpSecret` 的账号随机失败     | 等待改为 10s                                      |
+
+> **仍需注意**：若账号被微软强制要求邮箱验证码（落到 `OTP_CODE_ENTRY`），脚本没有读信能力，后台 / Docker 下会以明确日志失败，不再空转。这类账号需要 IMAP 收码（计划 ch.9，配置 `mailCode`）。
+
+验证脚本：`npm run verify:login-dom` —— 用复刻 DOM + 真实 Chromium 跑上面 5 种页面形态，不依赖账号；
+设置 `UPSTREAM_DIR=/path/to/upstream-v5` 可同时输出上游判定做对比。
 
 **没有移植**的两项（因为上游 v5 已自行修好，移植会制造冲突）：
 
@@ -125,7 +142,7 @@ docker compose logs -f
 不想自己构建的话，可以直接用已发布的镜像（由 GitHub Actions 在每次发版时构建）：
 
 ```bash
-docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.7
+docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.8
 ```
 
 把 `compose.yaml` 里的 `build:` 段换成镜像即可：
@@ -133,7 +150,7 @@ docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.7
 ```yaml
 services:
     microsoft-rewards-script:
-        image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.7
+        image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.8
         # 其余保持不变
 ```
 
@@ -270,14 +287,14 @@ ACCOUNT_2_LANG_CODE=zh-CN
 > 双语可切换：English 模式不出中文、简体中文模式不出英文。
 > 数据层（`message` 字段、CSV 导出、parser）仍是英文原文，可直接复制到 issue 里排查。
 
-界面预览（脚本 `5.0.0-ch.7` + 面板 `v2.2.0-i18n.11` 实机，深色模式 / 简体中文；账号均为 `ACCOUNT_N` 脱敏）：
+界面预览（脚本 `5.0.0-ch.8` 的界面与 ch.7 一致，故沿用 ch.7 实机截图 + 面板 `v2.2.0-i18n.11`；深色模式 / 简体中文，账号均为 `ACCOUNT_N` 脱敏）：
 
 ![账号页：批量运行、展开状态与活动状态](./docs/images/dashboard-accounts.png)
 
 ![实时日志：界面中文、数据层英文，可按级别与关键词过滤](./docs/images/dashboard-logs.png)
 
-两个仓库**配套使用**。版本对应关系：脚本 `5.0.0-ch.7` ↔ 面板 `v2.2.0-i18n.11`
-（脚本改判定与口径，面板补对应中文文案）；逐版本记录见 [CHANGELOG.md](./CHANGELOG.md)。
+两个仓库**配套使用**。版本对应关系：脚本 `5.0.0-ch.8` ↔ 面板 `v2.2.0-i18n.11`
+（ch.8 只改登录流程，未新增/改动日志文案，面板沿用 ch.7 对应的版本）；逐版本记录见 [CHANGELOG.md](./CHANGELOG.md)。
 仪表盘侧的改动清单见 [rewards-dashboard-i18n 的发布说明](https://github.com/zPan2327/rewards-dashboard-i18n/releases)。
 
 ---
@@ -317,7 +334,7 @@ Dockerfile                        # + NPM_REGISTRY 构建参数
 - ✅ 容器内 `validateConfig(config.example.json)`：`china` / `chinaApi` / `pushplus` / `serverchan` 均保留，0 条 warning
 - ✅ 容器内走真实网络调用 `getChinaHotTopics()`：**50 条热搜、682 ms**
 - ✅ 容器内由 entrypoint 生成 `config/config.json`：确认新字段全部落盘（`queryEngines: ["china","local"]`、`chinaApi`、`pushplus`、`serverchan`）
-- ✅ Control API `/health` 返回 `{"ok":true,"version":"5.0.0-ch.7",...}`
+- ✅ Control API `/health` 返回 `{"ok":true,"version":"5.0.0-ch.8",...}`
 - ✅ 容器内 `patchright` 真实网络复现 `www.bing.com` → `cn.bing.com` 跳转；修复后 `submitSearch` **529 ms 通过**（修复前 45120 ms 超时）
 - ✅ 容器内直连 `/api/getuserinfo`：确认 `counters` 无 `mobileSearch`，ch.4 记为 `unavailable (skipped)`
 - ✅ `getChinaHotTopics()` 单元测试 7 项全通过（`npm test`，< 200 ms）

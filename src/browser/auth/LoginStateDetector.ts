@@ -31,6 +31,7 @@ export const LOGIN_SELECTORS = {
     primaryButton: 'button[data-testid="primaryButton"]',
     secondaryButton: 'button[data-testid="secondaryButton"]',
     footerAction: '[data-testid="viewFooter"] [role="button"]',
+    loginSubtitle: '[data-testid="subtitle"], [data-testid="description"], div#oneTimeCodeDescription',
     signInTile: '[data-testid="tile"]',
     emailIconOld: 'img[data-testid="accessibleImg"][src*="picker_verify_email"]',
     passwordlessOptionOld: 'img[data-testid="accessibleImg"][src*="picker_remote_ngc"]',
@@ -53,6 +54,12 @@ export const LOGIN_SELECTORS = {
     bingProfile: '#id_n',
     otpInput: 'div[data-testid="codeEntry"]'
 } as const
+
+// 微软的备用邮箱/身份验证页会在副标题里给出掩码提示（`****@qq.com`，或「应以"39"开头」/「should start with」）。
+// 这是不依赖 data-testid 的兜底特征：新版 Fluent 登录页上 `[data-testid="proof-confirmation"]`
+// 并不一定出现在这个视图里，只按容器选择器判断会漏（issue #1）。
+const ALTERNATE_EMAIL_HINT =
+    /(?:以\s*[""“”'`]?[\w.*+-]{1,10}[""“”'`]?\s*开头)|(?:starts?\s+with\s+[""“”'`]?[\w.*+-]+)|(?:[\w.*+-]*\*[\w.*+-]*@)|(?:@[\w.*-]*\*)/i
 
 export class LoginStateDetector {
     constructor(
@@ -92,7 +99,13 @@ export class LoginStateDetector {
 
         const controls = await page.evaluate(selectors => {
             const visible: Record<string, boolean> = {}
+            const isVisible = (element: Element | null): boolean => {
+                if (!element) return false
+                const style = getComputedStyle(element)
+                return style.visibility !== 'hidden' && style.display !== 'none' && element.getClientRects().length > 0
+            }
             let footerText = ''
+            let subtitleText = ''
             for (const [name, selector] of Object.entries(selectors)) {
                 const element = document.querySelector<HTMLElement>(selector)
                 const style = element ? getComputedStyle(element) : null
@@ -103,8 +116,14 @@ export class LoginStateDetector {
                     element.getClientRects().length
                 )
                 if (name === 'footerAction') footerText = element?.innerText ?? ''
+                if (name === 'loginSubtitle' && element && isVisible(element)) subtitleText = element.innerText ?? ''
             }
-            return { visible, footerText }
+            // 备用邮箱/身份验证页会复用 input[type="email"]，但不会复用 id="usernameEntry"。
+            // 「存在可见的 type=email 输入框且它不是账号输入框」即可确定当前不是账号输入视图（issue #1）。
+            const proofEmailInput = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="email"]')).some(
+                element => element.id !== 'usernameEntry' && isVisible(element)
+            )
+            return { visible, footerText, subtitleText, proofEmailInput }
         }, LOGIN_SELECTORS)
         const isLocked = controls.visible.accountLocked
         if (page.url() !== url.href) return 'PAGE_TRANSITION'
@@ -168,14 +187,30 @@ export class LoginStateDetector {
             }
         }
 
+        // 备用邮箱/身份验证视图：只认 [data-testid="proof-confirmation"] 会漏（新版 Fluent 视图不一定带这个容器，
+        // 实测 issue #1 的账号 1 就漏了；上游 issue #651 确认是同一处误判）。
+        // 这里接受两个不依赖该容器的信号：
+        //   a) 「可见的 type=email 输入框且不是 #usernameEntry」——验证框换了 id 的情况；
+        //   b) 副标题里的掩码/前缀提示（`****@qq.com`、`以"39"开头`、`starts with`）——验证框直接
+        //      复用 #usernameEntry 的情况（上游 #651 描述的「页面还在动画中就切到验证页」）。
+        // 出现验证码输入框时两个信号都不算，因为「已向 xxx@yy 发送代码」的 OTP 页也带掩码地址。
+        const hasCodeEntry = Boolean(
+            controls.visible.otpCodeEntry || controls.visible.otpInput || controls.visible.totpInput
+        )
+        const alternateEmailView =
+            !hasCodeEntry && (controls.proofEmailInput || ALTERNATE_EMAIL_HINT.test(controls.subtitleText))
+        if (alternateEmailView) {
+            results.push('RECOVERY_EMAIL_INPUT')
+        }
+
         let foundStates = results.filter((s): s is LoginState => s !== null)
 
         // 微软备用邮箱/邮箱验证页有时也会暴露 input#usernameEntry 或 input[type=email]，
         // 若仍按 EMAIL_INPUT 处理，Login.ts 会把主邮箱填进备用邮箱框，触发微软前端
         // 「备选电子邮件不匹配，应以 xx 开头」错误（issue #1）。
-        // 只要出现验证页特征（proof-confirmation 容器或专用输入框），就确定性地排除
-        // EMAIL_INPUT，交给 RECOVERY_EMAIL_INPUT / EMAIL_VERIFICATION_INPUT 流程处理。
-        if (controls.visible.recoveryEmail || controls.visible.emailVerificationInput) {
+        // 只要出现验证页特征（proof-confirmation 容器或专用输入框、非账号框的 email 输入框、掩码提示），
+        // 就确定性地排除 EMAIL_INPUT，交给 RECOVERY_EMAIL_INPUT / EMAIL_VERIFICATION_INPUT 流程处理。
+        if (controls.visible.recoveryEmail || controls.visible.emailVerificationInput || alternateEmailView) {
             foundStates = foundStates.filter(state => state !== 'EMAIL_INPUT')
         }
 
@@ -202,12 +237,14 @@ export class LoginStateDetector {
             'KMSI_PROMPT',
             'LOGIN_PASSWORDLESS',
             'PASSWORD_INPUT',
-            'EMAIL_INPUT',
+            // 备用邮箱/验证页必须排在 EMAIL_INPUT 之前（上游 #651 的临时补丁也是这么调整的）：
+            // 页面在动画过渡时两个视图会同时可见，此时按 EMAIL_INPUT 处理就会把主邮箱填进验证框。
             // 备用邮箱页两个状态同时可见时，优先走能用配置 recoveryEmail 自动填写的
             // RECOVERY_EMAIL_INPUT，避免落到需要交互 stdin 的 EMAIL_VERIFICATION_INPUT
             // 而在后台/Docker 环境失败（issue #1）。
             'RECOVERY_EMAIL_INPUT',
             'EMAIL_VERIFICATION_INPUT',
+            'EMAIL_INPUT',
             'SIGN_IN_METHOD_PICKER',
             'OTP_CODE_ENTRY',
             'FOOTER_ACTION',

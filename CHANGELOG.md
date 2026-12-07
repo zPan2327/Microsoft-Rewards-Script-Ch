@@ -5,6 +5,62 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.8] - 2026-12-08
+
+主题：**登录流程健壮性补齐** —— 备用邮箱页识别不再依赖单一容器、提交后等待视图真正切换、
+验证码页快速失败；并修复继承自上游的 TOTP 输入框 500ms 等待问题。
+
+> 说明：ch.8 的改动针对 [Issue #1](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/issues/1)
+> 中「脚本把账号邮箱填进备用邮箱框」这一**代码缺陷**。该 issue 中两个账号最终卡住的
+> 「微软强制邮箱验证码」属于账号侧风控，脚本无读信能力，不在本版修复范围（见文末）。
+
+### 修复
+
+- **备用邮箱 / 验证页识别改用双特征**（`src/browser/auth/LoginStateDetector.ts`）
+  原实现只认 `[data-testid="proof-confirmation"]` 容器，但新版 Fluent 视图并不带这个容器，
+  于是验证页被判成 `EMAIL_INPUT`。现改为两个独立信号取并集：
+  ① 存在可见的邮箱输入框且不是账号框（`input#proof-confirmation-email-input` / 非 `#usernameEntry` 的
+  `input[type="email"]`）；② 副标题出现掩码提示（`以"39"开头` / `starts with` / `****@qq.com`）。
+  同时用「页面存在验证码输入框」门控副标题信号，避免把「已向 xxx 发送代码」的 OTP 页误判成验证页。
+  优先级上把 `RECOVERY_EMAIL_INPUT` 提到 `EMAIL_VERIFICATION_INPUT` 与 `EMAIL_INPUT` 之前，
+  保证后台 / Docker 环境能用配置的 `recoveryEmail` 自动填写，而不落到需要交互 stdin 的验证码分支。
+- **账号邮箱框只按 `#usernameEntry` 填充**（`src/browser/auth/methods/EmailLogin.ts`）
+  邮箱分支由 `:is(input#usernameEntry, input[type="email"]):visible` 收窄为 `input#usernameEntry:visible`。
+  这是 Issue #1 里「主邮箱被填进备用邮箱框」的直接原因：验证页可能复用同一个 `id`，
+  但绝不会让两个 `#usernameEntry` 同时可见。
+- **登录循环增加安全阀与自愈**（`src/browser/auth/Login.ts`）
+  ① `EMAIL_INPUT` 分支先确认页面确实存在 `#usernameEntry`，不存在则不填主邮箱、转走备用邮箱流程；
+  ② 提交邮箱后等待视图真正离开 `EMAIL_INPUT`（新版登录页是 SPA，切视图不改 URL，原先的 URL 比较过渡判断失效）；
+  ③ `ERROR_ALERT` 遇到「备选电子邮件不匹配」时用 `recoveryEmail` 自愈重填一次，而非直接判账号失败；
+  ④ 新增 `stateVisits` 记录各状态出现次数，`OTP_CODE_ENTRY` 第 3 次出现即快速失败并给出明确原因，
+  不再从 OTP 页退回邮箱页反复空转到 `maxIterations = 25` 才报 `Login timeout`（Issue #1 账号 2 的表现）。
+- **备用邮箱填写目标按优先级解析**（`src/browser/auth/methods/RecoveryEmailLogin.ts`）
+  改为三级解析：专用 id → 非账号 email 框 → 任意可见 email 框。过渡期旧视图残留在 DOM 中时，
+  直接用 `input[type="email"]` 兜底会把备用邮箱填进登录账号框，按优先级可避开。
+- **TOTP 输入框等待 500ms → 10s**（`src/browser/auth/methods/Totp2FALogin.ts`）
+  该行与上游 `v5` 完全一致（`waitForSelector(..., { timeout: 500 })`）。动画期间输入框尚未可见时，
+  验证码会填进隐藏的 `otc` 域，导致所有配置了 `totpSecret` 的账号随机失败。上游同款问题见
+  [TheNetsky/Microsoft-Rewards-Script#651](https://github.com/TheNetsky/Microsoft-Rewards-Script/issues/651)。
+
+### 验证
+
+- `npm run build` / `check:api` / `lint` / `format:check` 通过；`npm test` 27/27
+- `test/login-selectors.test.cjs` 更新 2 条、新增 6 条回归断言（验证页双特征识别、账号框收窄、
+  安全阀、视图切换等待、OTP 快速失败、TOTP 等待时长）
+- 复刻 DOM 行为对比（`npm run verify:login-dom`，脚本 `test/dom/verify-login-dom.cjs`）：
+  用真实 Chromium 把上游检测器与本版检测器跑在同一页面上，
+  覆盖「验证页复用 `#usernameEntry`」「验证页专用 id + 旧视图残留」「账号页」「密码页」「OTP 页」五种形态。
+  前两种形态下上游判 `EMAIL_INPUT` 并把账号邮箱填入验证框，本版判 `RECOVERY_EMAIL_INPUT` 并填入备用邮箱；
+  账号页与密码页判定不变（无回归）。
+- **未做实机验证**：本版未使用真实账号跑完整登录（会触发微软风控 / 锁号风险）。
+
+### 已知未解决
+
+- **账号侧强制邮箱验证码**：登录落到 `OTP_CODE_ENTRY` 时脚本只能等待人工输入，Docker / 后台环境
+  `canPromptForInput()` 为 false 直接失败。这类账号需要 IMAP 读码能力（计划 ch.9，配置 `mailCode`，
+  QQ / 126 走客户端授权码读取 `accountprotection.microsoft.com` 的邮件）。本版只保证**不再空转**，
+  并以明确日志说明失败原因。
+
 ## [5.0.0-ch.7] - 2026-12-07
 
 主题：**修复 Issue #1 追测发现的登录选择器回归，以及备用邮箱验证页误判导致的填错邮箱**。

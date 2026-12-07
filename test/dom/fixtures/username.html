@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <title>fixture: 账号输入页</title>
+        <style>
+            body { font-family: 'Segoe UI', sans-serif; margin: 40px; }
+            .card { width: 440px; }
+            input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; }
+            button { padding: 8px 20px; }
+        </style>
+    </head>
+    <body>
+        <div class="card" data-testid="identityBanner">
+            <img data-testid="accessibleImg" alt="logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+            <h1 data-testid="title">登录</h1>
+            <div data-testid="subtitle">使用 Microsoft 帐户登录</div>
+            <form>
+                <!-- 账号输入页：id=usernameEntry，type=email -->
+                <input id="usernameEntry" name="loginfmt" type="email" data-kind="account" placeholder="电子邮件、电话或 Skype" />
+                <div data-testid="viewFooter"><a role="button" href="#">无法访问你的帐户?</a></div>
+                <button data-testid="primaryButton" type="button">下一步</button>
+            </form>
+        </div>
+    </body>
+</html>

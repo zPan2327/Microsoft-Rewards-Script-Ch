@@ -259,3 +259,50 @@ docker compose config -q
 - 效果：日志变为 `Mobile search quota | unavailable (skipped) | points earned: 0`，不再进入未完成项。
 
 **同步后自检**：`grep -n "mobileNotOffered" src/rewards/shared/search/SearchManager.ts`
+
+## 13. 修复：登录流程的备用邮箱页识别与空转（Issue #1 / 上游 #651）
+
+**文件**：`src/browser/auth/LoginStateDetector.ts`、`src/browser/auth/Login.ts`、
+`src/browser/auth/methods/EmailLogin.ts`、`src/browser/auth/methods/RecoveryEmailLogin.ts`、
+`src/browser/auth/methods/Totp2FALogin.ts`
+
+上游 `v5` 的 `Login.ts` / `RecoveryEmailLogin.ts` / `Totp2FALogin.ts` 与本仓库**逐字节相同**，
+以下缺陷全部继承自上游，不是本地化引入的。
+
+- 现象（Issue #1 账号 1）：邮箱提交后进入「请输入与此帐户关联的备选电子邮件」页，脚本仍判为
+  `EMAIL_INPUT`，把主邮箱 `xxx@126.com` 填进验证框，微软回「备选电子邮件不匹配，正确的应以"39"开头」，
+  账号直接失败。
+- 现象（Issue #1 账号 2）：登录落到邮箱验证码页 `OTP_CODE_ENTRY`，脚本点 footer / 后退退回邮箱页，
+  再填邮箱又回到验证码页；`sameStateCount` 只统计**连续**同状态，抓不到 A↔B 交替，于是空转到
+  `maxIterations = 25` 才报 `Login timeout`。
+- 根因：① 验证页识别只认 `[data-testid="proof-confirmation"]` 容器，新版 Fluent 视图不带该容器；
+  ② 账号框填充选择器含通用 `input[type="email"]`，会命中验证框；③ 登录页是 SPA，切视图不改 URL，
+  原「URL 变了才算切页」的过渡判断失效；④ 无任何状态出现次数上限。
+- 改动：
+
+    ```ts
+    // LoginStateDetector：双特征识别 + 验证码框门控 + 优先级前置
+    const hasCodeEntry = otpCodeEntry || otpInput || totpInput
+    const alternateEmailView =
+        (!hasCodeEntry && proofEmailInput) || (ALTERNATE_EMAIL_HINT.test(subtitleText) && !hasCodeEntry && !emailEntry)
+
+    // EmailLogin：账号框只认 #usernameEntry
+    const fieldSelector = 'input#usernameEntry:visible'
+
+    // Login：提交后等视图离开 + 状态出现次数上限
+    await this.waitForStateToChange(page, 'EMAIL_INPUT', 8000)
+    if (this.stateVisits.get('OTP_CODE_ENTRY') >= 3) throw new Error('...verification code required...')
+    ```
+
+    `RecoveryEmailLogin` 的填写目标改为三级优先级：专用 id → 非账号 email 框 → 任意可见 email 框
+    （过渡期旧视图残留时，直接用 `input[type="email"]` 会把备用邮箱填进账号框）。
+    `Totp2FALogin.fillCode()` 的等待由 `500ms` 改为 `10000ms`（上游 #651 同款：动画期验证码会填进隐藏的 `otc` 域）。
+
+- 效果：验证页判 `RECOVERY_EMAIL_INPUT` 并用 `recoveryEmail` 自动填写；验证码页第 3 次出现即快速失败，
+  日志说明「需要邮箱/短信验证码」，不再空转 25 轮。
+- 未解决：「微软强制邮箱验证码」是账号侧风控，脚本没有读信能力。需要 IMAP 收码（计划 ch.9）。
+
+**同步后自检**：`npm run verify:login-dom`（真实 Chromium 跑 5 个复刻页面，对比上游与本版判定；
+需先 `npm run install:browser`；对比上游时设置 `UPSTREAM_DIR`），
+`grep -n "stateVisits" src/browser/auth/Login.ts`，`grep -n 'timeout: 500' src/browser/auth/methods/Totp2FALogin.ts`
+（应为无输出）。

@@ -23,9 +23,11 @@ export class EmailLogin {
             // 注意：密码的 data-testid="passwordEntry" 在新版微软登录页上挂在一个 <div> 容器上，
             // 直接拿它 fill 会报 "Element is not an <input>"。因此所有分支都限定为 input 元素：
             // 容器内的 input / input 自带 data-testid / 传统 input[type=password] 三种情况都覆盖。
+            // 邮箱分支只认 input#usernameEntry：备用邮箱/身份验证页同样有 input[type="email"]，
+            // 用通用 input[type=email] 会把主邮箱填进验证框并触发微软「备选电子邮件不匹配」（issue #1）。
             const fieldSelector =
                 field === 'email'
-                    ? ':is(input#usernameEntry, input[type="email"]):visible'
+                    ? 'input#usernameEntry:visible'
                     : ':is([data-testid="passwordEntry"] input, input[data-testid="passwordEntry"], input[type="password"]):visible'
             const input = page.locator(fieldSelector).first()
             await input.waitFor({ state: 'visible', timeout })

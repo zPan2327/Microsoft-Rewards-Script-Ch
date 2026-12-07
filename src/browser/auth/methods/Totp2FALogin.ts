@@ -15,8 +15,10 @@ export class TotpLogin {
 
     private async fillCode(page: Page, code: string): Promise<boolean> {
         try {
+            // 500ms 太短：视图切换动画期间输入框还没渲染出来，代码会被填进隐藏的
+            // otc 输入框，TOTP 步骤直接失败（上游 issue #651 实测）。这里给足渲染时间。
             const visibleInput = await page
-                .waitForSelector(this.textInputSelector, { state: 'visible', timeout: 500 })
+                .waitForSelector(this.textInputSelector, { state: 'visible', timeout: 10000 })
                 .catch(() => null)
 
             if (visibleInput) {
@@ -25,7 +27,10 @@ export class TotpLogin {
                 return true
             }
 
-            const secondairyInput = await page.$(this.secondairyInputSelector)
+            // 兜底同样要求可见，否则填进隐藏域等于没填
+            const secondairyInput = await page
+                .waitForSelector(this.secondairyInputSelector, { state: 'visible', timeout: 2000 })
+                .catch(() => null)
             if (secondairyInput) {
                 await secondairyInput.fill(code)
                 this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', 'Filled TOTP input')
