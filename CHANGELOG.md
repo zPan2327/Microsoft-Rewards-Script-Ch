@@ -5,6 +5,30 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.7] - 2026-12-07
+
+主题：**修复 Issue #1 追测发现的登录选择器回归，以及备用邮箱验证页误判导致的填错邮箱**。
+
+### 修复
+
+- **密码框选择器回归**（`src/browser/auth/methods/EmailLogin.ts`）
+  ch.5 为对齐检测器把密码选择器改成 `:is([data-testid="passwordEntry"], input[type="password"])`，
+  但新版微软登录页上 `data-testid="passwordEntry"` 挂在一个 `<div>` 容器上，`fill()` 命中 div 后报
+  `Element is not an <input>`。现改为全部分支限定 `input` 标签（容器内 input / input 自带 data-testid /
+  传统 `input[type=password]`），不再命中容器。
+- **备用邮箱验证页误判**（`src/browser/auth/LoginStateDetector.ts`）
+  验证页有时同时暴露 `input#usernameEntry`，原优先级把 `EMAIL_INPUT` 排在验证类状态之前，导致把主邮箱
+  填进备用邮箱框并触发微软「备选电子邮件不匹配」错误。现遇到备用邮箱/验证页特征时确定性地排除
+  `EMAIL_INPUT`；并把 `RECOVERY_EMAIL_INPUT` 提到 `EMAIL_VERIFICATION_INPUT` 之前，保证后台/Docker 下
+  能用配置的 `recoveryEmail` 自动填写，而非落到需交互 stdin 的验证码流程。
+
+### 验证
+
+- `npm test` 19/19、`npm run test:china` 7/7、`tsc --noEmit` / ESLint / Prettier 通过
+- `test/login-selectors.test.cjs` 新增两条回归断言（密码选择器不命中 div、验证页排除 EMAIL_INPUT）
+
+详见 [Issue #1](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/issues/1)。
+
 ## [5.0.0-ch.6] - 2026-12-05
 
 主题：**修复移动端可领取奖励积分静默漏领、OAuth / App 数据读取缺少重试**，并配套仪表盘文案。

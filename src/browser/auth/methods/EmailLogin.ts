@@ -20,10 +20,13 @@ export class EmailLogin {
             const timeout = browserTimeout(this.bot)
             // 与 LoginStateDetector 的检测口径保持一致：微软登录页的邮箱/密码框可能不带
             // type=email/password 属性，提交按钮也可能不是 type=submit。兼容新旧两种选择器。
+            // 注意：密码的 data-testid="passwordEntry" 在新版微软登录页上挂在一个 <div> 容器上，
+            // 直接拿它 fill 会报 "Element is not an <input>"。因此所有分支都限定为 input 元素：
+            // 容器内的 input / input 自带 data-testid / 传统 input[type=password] 三种情况都覆盖。
             const fieldSelector =
                 field === 'email'
                     ? ':is(input#usernameEntry, input[type="email"]):visible'
-                    : ':is([data-testid="passwordEntry"], input[type="password"]):visible'
+                    : ':is([data-testid="passwordEntry"] input, input[data-testid="passwordEntry"], input[type="password"]):visible'
             const input = page.locator(fieldSelector).first()
             await input.waitFor({ state: 'visible', timeout })
             await input.fill(value, { timeout })

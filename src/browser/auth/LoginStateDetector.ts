@@ -170,6 +170,15 @@ export class LoginStateDetector {
 
         let foundStates = results.filter((s): s is LoginState => s !== null)
 
+        // 微软备用邮箱/邮箱验证页有时也会暴露 input#usernameEntry 或 input[type=email]，
+        // 若仍按 EMAIL_INPUT 处理，Login.ts 会把主邮箱填进备用邮箱框，触发微软前端
+        // 「备选电子邮件不匹配，应以 xx 开头」错误（issue #1）。
+        // 只要出现验证页特征（proof-confirmation 容器或专用输入框），就确定性地排除
+        // EMAIL_INPUT，交给 RECOVERY_EMAIL_INPUT / EMAIL_VERIFICATION_INPUT 流程处理。
+        if (controls.visible.recoveryEmail || controls.visible.emailVerificationInput) {
+            foundStates = foundStates.filter(state => state !== 'EMAIL_INPUT')
+        }
+
         if (foundStates.length === 0) {
             return 'UNKNOWN'
         }
@@ -194,8 +203,11 @@ export class LoginStateDetector {
             'LOGIN_PASSWORDLESS',
             'PASSWORD_INPUT',
             'EMAIL_INPUT',
-            'EMAIL_VERIFICATION_INPUT',
+            // 备用邮箱页两个状态同时可见时，优先走能用配置 recoveryEmail 自动填写的
+            // RECOVERY_EMAIL_INPUT，避免落到需要交互 stdin 的 EMAIL_VERIFICATION_INPUT
+            // 而在后台/Docker 环境失败（issue #1）。
             'RECOVERY_EMAIL_INPUT',
+            'EMAIL_VERIFICATION_INPUT',
             'SIGN_IN_METHOD_PICKER',
             'OTP_CODE_ENTRY',
             'FOOTER_ACTION',
