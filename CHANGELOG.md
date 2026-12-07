@@ -56,10 +56,11 @@
 
 ### 已知未解决
 
-- **账号侧强制邮箱验证码**：登录落到 `OTP_CODE_ENTRY` 时脚本只能等待人工输入，Docker / 后台环境
-  `canPromptForInput()` 为 false 直接失败。这类账号需要 IMAP 读码能力（计划 ch.9，配置 `mailCode`，
-  QQ / 126 走客户端授权码读取 `accountprotection.microsoft.com` 的邮件）。本版只保证**不再空转**，
-  并以明确日志说明失败原因。
+- **账号侧强制邮箱验证码**：登录落到 `OTP_CODE_ENTRY` 时脚本无法读取邮件，Docker / 后台环境下
+  `canPromptForInput()` 为 false，会直接失败。本版只保证**不再空转 25 轮**，并以明确日志说明失败原因。
+  **不计划加入邮件读码能力**——这类账号请改用身份验证器：配置 `totpSecret`（环境变量
+  `ACCOUNT_N_TOTP_SECRET`），脚本会在验证码页自动生成并填入 6 位码。无法绑定身份验证器的账号，
+  只能在常用网络手动登录一次（`npm run manual-login`）后复用 `sessions/`。
 
 ## [5.0.0-ch.7] - 2026-12-07
 

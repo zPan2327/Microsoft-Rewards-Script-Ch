@@ -54,7 +54,7 @@
 | 验证码页无访问次数上限                                                                                 | 在 OTP 页与邮箱页之间空转到 25 轮才报 `Login timeout`                 | 第 3 次出现即快速失败并说明原因                   |
 | TOTP 输入框只等 500ms（上游 [#651](https://github.com/TheNetsky/Microsoft-Rewards-Script/issues/651)） | 动画期验证码填进隐藏的 `otc` 域，配了 `totpSecret` 的账号随机失败     | 等待改为 10s                                      |
 
-> **仍需注意**：若账号被微软强制要求邮箱验证码（落到 `OTP_CODE_ENTRY`），脚本没有读信能力，后台 / Docker 下会以明确日志失败，不再空转。这类账号需要 IMAP 收码（计划 ch.9，配置 `mailCode`）。
+> **仍需注意**：若账号被微软强制要求邮箱验证码（落到 `OTP_CODE_ENTRY`），脚本没有读信能力，后台 / Docker 下会以明确日志失败，不再空转。这类账号请配 `totpSecret` 走身份验证器，见下文「账号被要求输入邮箱验证码？」。
 
 验证脚本：`npm run verify:login-dom` —— 用复刻 DOM + 真实 Chromium 跑上面 5 种页面形态，不依赖账号；
 设置 `UPSTREAM_DIR=/path/to/upstream-v5` 可同时输出上游判定做对比。
@@ -374,6 +374,12 @@ npm test        # 或 npm run test:china
 
 **改配置后不生效（Docker）？**
 `compose.yaml` 里的 `CONFIG_*` 每次启动都会覆盖 `config/config.json`。用面板改配置时，请不要在 compose 里设置同名项。
+
+**登录被要求输入邮箱验证码？**
+这是微软对账号侧的强制验证，脚本不会去读邮箱（本仓库不提供收码能力），落到 `OTP_CODE_ENTRY` 会直接失败并写明原因。
+该账号应改用身份验证器：account.live.com → 安全 → 高级安全选项 → 添加「身份验证器应用」，把给出的 32 位
+Base32 密钥填进 `ACCOUNT_N_TOTP_SECRET`（去掉空格，保持大小写），脚本会在验证码页自动生成并填入 6 位码。
+无法绑定身份验证器的账号，只能在常用网络手动登录一次（`npm run manual-login`），再把生成的 `sessions/` 挂进容器复用。
 
 **能和旧的 V4-china 实例并存吗？**
 可以，但**必须改名字**。`compose.yaml` 里已经用 `image: microsoft-rewards-script:v5-china` 和

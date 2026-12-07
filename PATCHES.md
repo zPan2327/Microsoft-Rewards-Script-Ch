@@ -300,7 +300,8 @@ docker compose config -q
 
 - 效果：验证页判 `RECOVERY_EMAIL_INPUT` 并用 `recoveryEmail` 自动填写；验证码页第 3 次出现即快速失败，
   日志说明「需要邮箱/短信验证码」，不再空转 25 轮。
-- 未解决：「微软强制邮箱验证码」是账号侧风控，脚本没有读信能力。需要 IMAP 收码（计划 ch.9）。
+- 未解决：「微软强制邮箱验证码」是账号侧风控，脚本没有读信能力，也**不计划**加入（不做 IMAP 收码）。
+  这类账号请配 `totpSecret` 走身份验证器，见 README「账号被要求输入邮箱验证码？」。
 
 **同步后自检**：`npm run verify:login-dom`（真实 Chromium 跑 5 个复刻页面，对比上游与本版判定；
 需先 `npm run install:browser`；对比上游时设置 `UPSTREAM_DIR`），
