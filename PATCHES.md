@@ -371,3 +371,32 @@ grep -n "alreadyCheckedIn" src/rewards/app/AppPlatformClient.ts    # 应无输�
 grep -n "sctapi.ft07.com" src/logging/ServerChan.ts                # 应无输出
 grep -n "section#dailyset" src/rewards/shared/http/ServerActions.ts # 只应出现在正则里
 ```
+
+## 15. ch.10：验证器代码页提交链路 + 日志中文化
+
+### 15.1 输入框与提交按钮的选择器
+
+`src/browser/auth/methods/Totp2FALogin.ts` 原先只认旧版表单，新版 Fluent 页面（`data-testid="codeEntry"`）
+完全匹配不到；提交只点 `button[type=submit]`，而新版「下一步」是 `primaryButton[type=button]`。
+现在：
+
+- 输入框：`[data-testid="codeEntry"] input` / `input[data-testid="codeEntry"]` /
+  `[data-testid="codeInputWrapper"] input` / `OneTimeCodeViewForm` / `#floatingLabelInput5` /
+  `#otc-confirmation-input` / `input[name="otc"]`，只取可见元素；
+- 提交：先 `press('Enter')` 并 `waitForInputResponse`，无响应再点
+  `button[type=submit]` → `input[type=submit]` → `button[data-testid="primaryButton"]` → `#idSIButton9`；
+- 两路都无响应时抛「无法提交验证器代码（页面没有响应）」，与「代码被拒绝」区分开。
+
+### 15.2 日志中文化边界
+
+脚本侧只中文化**本版本新增/改动文件**的日志（`Totp2FALogin.ts`）；其余日志保持英文原文，
+由仪表盘 `v2.2.0-i18n.12` 在展示层翻译（`docs/i18n.md` 的三层字典）。原因是 `lib/parser.js`、
+日志搜索与 CSV 导出都按英文关键词匹配，源码直接改中文会让这些功能退化。
+
+### 15.3 同步后自检
+
+```bash
+npm test                 # 32/32
+npm run verify:totp-submit   # 3 例：回车提交 / 仅按钮 / 页面拒绝
+npm run verify:login-dom     # 6 个页面，验证器页仍判 2FA_TOTP
+```

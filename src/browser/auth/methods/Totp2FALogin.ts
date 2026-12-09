@@ -1,84 +1,114 @@
+import { ghostClick } from '../../GhostClick'
+import { browserTimeout } from '../../BrowserTiming'
 import type { Page } from 'patchright'
 import * as OTPAuth from 'otpauth'
 import type { LoginContext } from '../LoginContext'
-import { canPromptForInput, getErrorMessage, promptInput } from './LoginUtils'
+import { canPromptForInput, getErrorMessage, getSubtitleMessage, promptInput, waitForInputResponse } from './LoginUtils'
 
 export class TotpLogin {
-    private readonly textInputSelector =
-        'form[name="OneTimeCodeViewForm"] input[type="text"], input#floatingLabelInput5'
-    private readonly secondairyInputSelector = 'input[id="otc-confirmation-input"], input[name="otc"]'
-    private readonly submitButtonSelector = 'button[type="submit"]'
+    // 验证器代码页有三种形态：旧版 OneTimeCodeViewForm、新版 data-testid="codeEntry"、
+    // 以及 Fluent 的 floatingLabelInput5。全部纳入，避免页面上有输入框却判定为「找不到」。
+    private readonly codeInputSelector =
+        '[data-testid="codeEntry"] input, input[data-testid="codeEntry"], [data-testid="codeInputWrapper"] input, form[name="OneTimeCodeViewForm"] input[type="text"], input#floatingLabelInput5, input#otc-confirmation-input, input[name="otc"]'
+    // 新版页面的「下一步」是 button[data-testid="primaryButton"] type="button"，
+    // 只认 button[type="submit"] 会点不到（Issue #1 账号 1 的失败点之一）。
+    private readonly submitButtonSelector =
+        'button[type="submit"], input[type="submit"], button[data-testid="primaryButton"], #idSIButton9'
     private readonly maxManualSeconds = 60
     private readonly maxManualAttempts = 5
 
     constructor(private bot: LoginContext) {}
 
+    private async findCodeInput(page: Page, timeout: number) {
+        const inputs = page.locator(`:is(${this.codeInputSelector}):visible`)
+        const found = await inputs
+            .first()
+            .waitFor({ state: 'visible', timeout })
+            .then(() => true)
+            .catch(() => false)
+        return found ? inputs.first() : null
+    }
+
     private async fillCode(page: Page, code: string): Promise<boolean> {
         try {
+            this.bot.signal.throwIfAborted()
+            const timeout = browserTimeout(this.bot)
             // 500ms 太短：视图切换动画期间输入框还没渲染出来，代码会被填进隐藏的
             // otc 输入框，TOTP 步骤直接失败（上游 issue #651 实测）。这里给足渲染时间。
-            const visibleInput = await page
-                .waitForSelector(this.textInputSelector, { state: 'visible', timeout: 10000 })
-                .catch(() => null)
-
-            if (visibleInput) {
-                await visibleInput.fill(code)
-                this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', 'Filled TOTP input')
-                return true
+            const input = await this.findCodeInput(page, Math.max(timeout, 10000))
+            if (!input) {
+                this.bot.logger.warn(this.bot.isMobile, 'LOGIN-TOTP', '验证器代码输入框未出现')
+                return false
             }
-
-            // 兜底同样要求可见，否则填进隐藏域等于没填
-            const secondairyInput = await page
-                .waitForSelector(this.secondairyInputSelector, { state: 'visible', timeout: 2000 })
-                .catch(() => null)
-            if (secondairyInput) {
-                await secondairyInput.fill(code)
-                this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', 'Filled TOTP input')
-                return true
-            }
-
-            this.bot.logger.warn(this.bot.isMobile, 'LOGIN-TOTP', 'No TOTP input field found')
-            return false
+            await ghostClick(page, input, timeout, this.bot.signal)
+            await input.fill(code, { timeout })
+            this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', '已填入验证器代码')
+            return true
         } catch (error) {
+            this.bot.signal.throwIfAborted()
             this.bot.logger.warn(
                 this.bot.isMobile,
                 'LOGIN-TOTP',
-                `Failed to fill TOTP input: ${error instanceof Error ? error.message : String(error)}`
+                `填入验证器代码失败：${error instanceof Error ? error.message : String(error)}`
             )
             return false
         }
     }
 
+    private async waitForResponse(page: Page, timeout: number): Promise<boolean> {
+        return waitForInputResponse(page, this.codeInputSelector, timeout)
+            .then(() => true)
+            .catch(() => false)
+    }
+
+    // 提交顺序：先按 Enter（Fluent 表单在输入框回车即可提交），没反应再点按钮。
+    // 返回错误文案；返回 null 表示页面已响应且没有报错。
     private async submitCode(page: Page): Promise<string | null> {
-        await this.bot.utils.wait(500)
-        if (!(await this.bot.browser.utils.click(page, this.submitButtonSelector))) {
-            throw new Error('Unable to submit TOTP code')
+        await this.bot.utils.wait(300)
+        const timeout = Math.min(browserTimeout(this.bot), 15000)
+        const input = page.locator(`:is(${this.codeInputSelector}):visible`).first()
+        if (await input.isVisible().catch(() => false)) {
+            await input.press('Enter', { timeout: 2000 }).catch(() => undefined)
         }
-        await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined)
+
+        let responded = await this.waitForResponse(page, timeout)
+        if (!responded) {
+            this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', '回车未触发提交，改为点击下一步按钮')
+            if (await this.bot.browser.utils.click(page, this.submitButtonSelector)) {
+                responded = await this.waitForResponse(page, timeout)
+            }
+        }
+
+        if (!responded) throw new Error('无法提交验证器代码（页面没有响应）')
         return getErrorMessage(page)
     }
 
     async handle(page: Page, totpSecret?: string): Promise<void> {
         try {
-            this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', 'TOTP 2FA authentication requested')
+            const subtitle = await getSubtitleMessage(page)
+            this.bot.logger.debug(
+                this.bot.isMobile,
+                'LOGIN-TOTP',
+                `开始验证器代码验证 | subtitle=${subtitle ?? 'unknown'}`
+            )
 
             if (totpSecret) {
                 const code = new OTPAuth.TOTP({ secret: totpSecret, digits: 6 }).generate()
-                this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', 'Generated TOTP code from secret')
+                this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', '已根据密钥生成验证器代码')
 
                 const filled = await this.fillCode(page, code)
                 if (!filled) {
-                    this.bot.logger.error(this.bot.isMobile, 'LOGIN-TOTP', 'Unable to fill TOTP input field')
+                    this.bot.logger.error(this.bot.isMobile, 'LOGIN-TOTP', '验证器代码输入框不可用')
                     throw new Error('TOTP input field not found')
                 }
 
                 const errorMessage = await this.submitCode(page)
                 if (errorMessage) {
-                    this.bot.logger.error(this.bot.isMobile, 'LOGIN-TOTP', `TOTP failed: ${errorMessage}`)
+                    this.bot.logger.error(this.bot.isMobile, 'LOGIN-TOTP', `验证器代码被拒绝：${errorMessage}`)
                     throw new Error(`TOTP authentication failed: ${errorMessage}`)
                 }
 
-                this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', 'TOTP authentication completed successfully')
+                this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', '验证器代码验证通过')
                 return
             }
 
@@ -86,11 +116,11 @@ export class TotpLogin {
                 throw new Error('TOTP secret is required because interactive stdin is unavailable')
             }
 
-            this.bot.logger.info(this.bot.isMobile, 'LOGIN-TOTP', 'No TOTP secret provided, awaiting manual input')
+            this.bot.logger.info(this.bot.isMobile, 'LOGIN-TOTP', '未配置验证器密钥，等待手动输入')
 
             for (let attempt = 1; attempt <= this.maxManualAttempts; attempt++) {
                 const code = await promptInput({
-                    question: `Enter the 6-digit TOTP code (waiting ${this.maxManualSeconds}s): `,
+                    question: `请输入 6 位验证器代码（等待 ${this.maxManualSeconds} 秒）：`,
                     timeoutSeconds: this.maxManualSeconds,
                     validate: code => /^\d{6}$/.test(code)
                 })
@@ -99,7 +129,7 @@ export class TotpLogin {
                     this.bot.logger.warn(
                         this.bot.isMobile,
                         'LOGIN-TOTP',
-                        `Invalid or missing code (attempt ${attempt}/${this.maxManualAttempts}) | input length=${code?.length}`
+                        `代码无效或未输入（第 ${attempt}/${this.maxManualAttempts} 次） | 输入长度=${code?.length}`
                     )
 
                     if (attempt === this.maxManualAttempts) {
@@ -113,7 +143,7 @@ export class TotpLogin {
                     this.bot.logger.error(
                         this.bot.isMobile,
                         'LOGIN-TOTP',
-                        `Unable to fill TOTP input (attempt ${attempt}/${this.maxManualAttempts})`
+                        `无法填入验证器代码（第 ${attempt}/${this.maxManualAttempts} 次）`
                     )
 
                     if (attempt === this.maxManualAttempts) {
@@ -127,7 +157,7 @@ export class TotpLogin {
                     this.bot.logger.warn(
                         this.bot.isMobile,
                         'LOGIN-TOTP',
-                        `Incorrect code: ${errorMessage} (attempt ${attempt}/${this.maxManualAttempts})`
+                        `代码不正确：${errorMessage}（第 ${attempt}/${this.maxManualAttempts} 次）`
                     )
 
                     if (attempt === this.maxManualAttempts) {
@@ -136,7 +166,7 @@ export class TotpLogin {
                     continue
                 }
 
-                this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', 'TOTP authentication completed successfully')
+                this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', '验证器代码验证通过')
                 return
             }
 
@@ -145,7 +175,7 @@ export class TotpLogin {
             this.bot.logger.error(
                 this.bot.isMobile,
                 'LOGIN-TOTP',
-                `Error occurred: ${error instanceof Error ? error.message : String(error)}`
+                `验证器代码验证出错：${error instanceof Error ? error.message : String(error)}`
             )
             throw error
         }

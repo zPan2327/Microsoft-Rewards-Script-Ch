@@ -5,6 +5,37 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.10] - 2026-12-10
+
+主题：**验证器（TOTP）代码页提交链路修复 + 日志中文化**。
+解决 ch.9 后仍存在的「判定对了 `2FA_TOTP`，但代码填进去、页面没反应」这一最后一段。
+配套仪表盘 `v2.2.0-i18n.12`（登录状态枚举与实机日志残留英文补齐）。
+
+### 修复
+
+- **验证器代码输入框覆盖四种页面形态**（`src/browser/auth/methods/Totp2FALogin.ts`）
+  原选择器只认旧版 `form[name="OneTimeCodeViewForm"]` 与 `#floatingLabelInput5`；
+  新版 Fluent 页面用的是 `[data-testid="codeEntry"] input` 与 `[data-testid="codeInputWrapper"] input`，
+  于是页面上明明有输入框，脚本却判「找不到」，TOTP 账号在 ch.9 之后仍会在这里失败。
+  现在四种形态一起匹配，且只认可见元素；填入前先 `ghostClick`，避免 Fluent 覆盖层吞掉输入。
+- **提交方式改为「回车优先、按钮兜底」**（同上）
+  原实现只点 `button[type="submit"]`，但新版页面的「下一步」是
+  `button[data-testid="primaryButton"][type="button"]`，永远点不到，随后 `networkidle` 静默超时，
+  日志只留一句失败。现在先按 `Enter` 并监听输入框响应（`waitForInputResponse`），
+  无响应再依次尝试 `button[type=submit]` / `input[type=submit]` / `button[data-testid="primaryButton"]` / `#idSIButton9`；
+  两者都无响应时明确抛 `无法提交验证器代码（页面没有响应）`，不再报「验证失败」误导排查方向。
+- **日志中文化**（同上）
+  TOTP 全流程的 debug/warn/error 文案改为中文（开始验证 / 已填码 / 回车未触发提交 / 代码被拒 / 校验通过 等），
+  交互式提示也改中文；`开始验证器代码验证 | subtitle=…` 会打印页面副标题，便于区分
+  「验证器码页」与「邮箱码页」——这两者 DOM 相同，只有副标题不同。
+
+### 验证
+
+- `npm test` 35/35（`test/login-selectors.test.cjs` 增加 3 条：输入框多形态、提交按钮兜底、回车提交）
+- `npm run verify:totp-submit` 3 个用例（回车提交 / 仅按钮 / 页面拒绝）全部通过
+- `npm run verify:login-dom` 6 个复刻页面通过（验证器码页仍判 `2FA_TOTP`，无回归）
+- **未做实机验证**：TOTP 提交行为需真实账号复测（避免触发风控），由 issue 反馈者复测确认
+
 ## [5.0.0-ch.9] - 2026-12-10
 
 主题：**同步上游两个修复 + 签到误跳过 + 国区 dapi 回退 + 一批登录/抓取容错**。

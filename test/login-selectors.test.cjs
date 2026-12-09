@@ -20,6 +20,10 @@ const detectorSrc = fs.readFileSync(
     'utf8'
 )
 const loginSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'browser', 'auth', 'Login.ts'), 'utf8')
+const totpSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'browser', 'auth', 'methods', 'Totp2FALogin.ts'),
+    'utf8'
+)
 const recoverySrc = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'browser', 'auth', 'methods', 'RecoveryEmailLogin.ts'),
     'utf8'
@@ -157,8 +161,8 @@ test('TOTP 输入框等待时间足够渲染', () => {
         path.join(__dirname, '..', 'src', 'browser', 'auth', 'methods', 'Totp2FALogin.ts'),
         'utf8'
     )
-    assert.match(totpSrc, /waitForSelector\(this\.textInputSelector, \{ state: 'visible', timeout: 10000 \}\)/)
-    assert.match(totpSrc, /waitForSelector\(this\.secondairyInputSelector, \{ state: 'visible', timeout: 2000 \}\)/)
+    assert.match(totpSrc, /findCodeInput\(page, Math\.max\(timeout, 10000\)\)/)
+    assert.match(totpSrc, /state: 'visible', timeout/)
     assert.doesNotMatch(totpSrc, /state: 'visible', timeout: 500 \}/)
     assert.doesNotMatch(totpSrc, /page\.\$\(this\.secondairyInputSelector\)/)
 })
@@ -175,4 +179,23 @@ test('验证器代码页按副标题判定为 2FA_TOTP', () => {
 test('OTP 分支在配置了 TOTP 且有 otc 输入框时先填码', () => {
     assert.match(loginSrc, /account\?\.totpSecret && \(await this\.checkSelector\(page, this\.selectors\.totpInput\)\)/)
     assert.match(loginSrc, /await this\.totp2FALogin\.handle\(page, account\.totpSecret\)/)
+})
+
+// 验证器代码页的提交路径：新版页面「下一步」是 button[data-testid="primaryButton"] type="button"，
+// 只认 button[type="submit"] 会点不到，TOTP 直接以「无法提交」失败（Issue #1 账号 1）。
+test('验证器提交不再只认 button[type=submit]', () => {
+    assert.match(totpSrc, /button\[data-testid="primaryButton"\]/)
+    assert.match(totpSrc, /input\[type="submit"\]/)
+    assert.match(totpSrc, /idSIButton9/)
+})
+
+test('验证器填码后先回车、无响应再点按钮', () => {
+    assert.match(totpSrc, /press\('Enter'/)
+    assert.match(totpSrc, /waitForInputResponse/)
+    assert.match(totpSrc, /回车未触发提交，改为点击下一步按钮/)
+})
+
+test('验证器输入框覆盖新版 codeEntry 结构', () => {
+    assert.match(totpSrc, /\[data-testid="codeEntry"\] input/)
+    assert.match(totpSrc, /\[data-testid="codeInputWrapper"\] input/)
 })

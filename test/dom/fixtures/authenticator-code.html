@@ -24,5 +24,53 @@
                 <button data-testid="primaryButton" type="button">下一步</button>
             </form>
         </div>
+        <script>
+            // 复刻两种真实页面行为，用 ?submit=enter / ?submit=button 切换：
+            //   enter  —— 输入框回车即提交（Fluent 表单的常见行为）
+            //   button —— 回车无效，只有点「下一步」才提交
+            // ?expect=123456 时只接受该代码，用于验证「错误代码被识别为失败」。
+            // 观测点写在 body 的 data-* 上：该浏览器环境里 page.evaluate 与页面脚本
+            // 不共享 window 全局，只能靠 DOM 传递状态。
+            const PARAMS = new URLSearchParams(location.search)
+            const MODE = PARAMS.get('submit') || 'enter'
+            const EXPECT = PARAMS.get('expect')
+            const form = document.querySelector('form')
+            const input = document.querySelector('input[name="otc"]')
+            const body = document.body
+
+            body.dataset.fixtureLoaded = 'yes'
+
+            function submit() {
+                body.dataset.submitCount = String((Number(body.dataset.submitCount) || 0) + 1)
+                const code = input.value.trim()
+                if (!/^\d{6}$/.test(code) || (EXPECT && code !== EXPECT)) {
+                    let alert = document.querySelector('div[role="alert"]')
+                    if (!alert) {
+                        alert = document.createElement('div')
+                        alert.setAttribute('role', 'alert')
+                        form.appendChild(alert)
+                    }
+                    alert.textContent = '你输入的代码不正确，请重试。'
+                    body.dataset.lastResult = 'rejected'
+                    return
+                }
+                body.dataset.submittedCode = code
+                body.dataset.lastResult = 'accepted'
+                document.querySelector('[data-testid="codeEntry"]').remove()
+                document.querySelector('[data-testid="subtitle"]').textContent = '已通过验证器验证'
+            }
+
+            document.querySelector('[data-testid="primaryButton"]').addEventListener('click', submit)
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && MODE === 'enter') {
+                    event.preventDefault()
+                    submit()
+                }
+            })
+            form.addEventListener('submit', event => {
+                event.preventDefault()
+                if (MODE === 'enter') submit()
+            })
+        </script>
     </body>
 </html>

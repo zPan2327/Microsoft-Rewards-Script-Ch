@@ -1,6 +1,6 @@
 {
     "name": "microsoft-rewards-script",
-    "version": "5.0.0-ch.9",
+    "version": "5.0.0-ch.10",
     "description": "Microsoft Rewards automation with browser and API modes, localized for zh-CN (China hot-search queries, WeChat push).",
     "author": "Netsky",
     "license": "GPL-3.0-or-later",
@@ -30,6 +30,7 @@
         "test": "node --test \"test/*.test.cjs\"",
         "test:china": "node --test test/china-source.test.cjs",
         "verify:login-dom": "node test/dom/verify-login-dom.cjs",
+        "verify:totp-submit": "node test/dom/verify-totp-submit.cjs",
         "check": "npm run build && npm run check:api && npm run lint && npm run format:check"
     },
     "keywords": [

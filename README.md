@@ -1,4 +1,4 @@
-# Microsoft Rewards Script · 中文版（v5.0.0-ch.9）
+# Microsoft Rewards Script · 中文版（v5.0.0-ch.10）
 
 [![CI](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/actions/workflows/ci.yml/badge.svg?branch=v5-china)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zPan2327/Microsoft-Rewards-Script-Ch?label=release&color=blue)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/releases)
@@ -14,7 +14,7 @@
 
 - 上游基线：`TheNetsky/Microsoft-Rewards-Script` 分支 `v5`，commit `eac1718`，版本 5.0.0（2026-10-31）
 - 灵感来源：[chiihero/Microsoft-Rewards-Script](https://github.com/chiihero/Microsoft-Rewards-Script)（国内本地化思路与接口契约参考）
-- 本版版本：`5.0.0-ch.9`（变更记录见 [CHANGELOG.md](CHANGELOG.md)）
+- 本版版本：`5.0.0-ch.10`（变更记录见 [CHANGELOG.md](CHANGELOG.md)）
 - 许可：GPL-3.0-or-later（与原项目一致，分发修改版需同样开源）
 
 > 与上游的完整差异（逐文件）见 [PATCHES.md](PATCHES.md)；上游同步流程见 [UPSTREAM.md](UPSTREAM.md)。
@@ -137,7 +137,7 @@ ch.4 起：`counters.mobileSearch === undefined` 记为 `skipped`（`offer-not-p
 `Mobile search quota | unavailable (skipped)`，不再计入未完成项；字段存在但数值异常时仍按原逻辑记 `unconfirmed`。
 
 真实跑批里这一行已从 WARN 变成 INFO：`移动端搜索配额 | 不可用（已跳过） | 获得积分：0`
-（面板 `v2.2.0-i18n.11` 渲染），账户结束时也不再把它列进「部分完成」的原因。
+（面板 `v2.2.0-i18n.12` 渲染），账户结束时也不再把它列进「部分完成」的原因。
 
 > 两条改动的逐文件说明见 [PATCHES.md](PATCHES.md) 第 11、12 节，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -163,7 +163,7 @@ docker compose logs -f
 不想自己构建的话，可以直接用已发布的镜像（由 GitHub Actions 在每次发版时构建）：
 
 ```bash
-docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.9
+docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.10
 ```
 
 把 `compose.yaml` 里的 `build:` 段换成镜像即可：
@@ -171,7 +171,7 @@ docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.9
 ```yaml
 services:
     microsoft-rewards-script:
-        image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.9
+        image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.10
         # 其余保持不变
 ```
 
@@ -308,13 +308,13 @@ ACCOUNT_2_LANG_CODE=zh-CN
 > 双语可切换：English 模式不出中文、简体中文模式不出英文。
 > 数据层（`message` 字段、CSV 导出、parser）仍是英文原文，可直接复制到 issue 里排查。
 
-界面预览（脚本 `5.0.0-ch.8` 的界面与 ch.7 一致，故沿用 ch.7 实机截图 + 面板 `v2.2.0-i18n.11`；深色模式 / 简体中文，账号均为 `ACCOUNT_N` 脱敏）：
+界面预览（脚本 `5.0.0-ch.10` 的界面与 ch.7 一致，故沿用 ch.7 实机截图 + 面板 `v2.2.0-i18n.12`；深色模式 / 简体中文，账号均为 `ACCOUNT_N` 脱敏）：
 
 ![账号页：批量运行、展开状态与活动状态](./docs/images/dashboard-accounts.png)
 
 ![实时日志：界面中文、数据层英文，可按级别与关键词过滤](./docs/images/dashboard-logs.png)
 
-两个仓库**配套使用**。版本对应关系：脚本 `5.0.0-ch.8` ↔ 面板 `v2.2.0-i18n.11`
+两个仓库**配套使用**。版本对应关系：脚本 `5.0.0-ch.10` ↔ 面板 `v2.2.0-i18n.12`
 （ch.8 只改登录流程，未新增/改动日志文案，面板沿用 ch.7 对应的版本）；逐版本记录见 [CHANGELOG.md](./CHANGELOG.md)。
 仪表盘侧的改动清单见 [rewards-dashboard-i18n 的发布说明](https://github.com/zPan2327/rewards-dashboard-i18n/releases)。
 
@@ -355,7 +355,7 @@ Dockerfile                        # + NPM_REGISTRY 构建参数
 - ✅ 容器内 `validateConfig(config.example.json)`：`china` / `chinaApi` / `pushplus` / `serverchan` 均保留，0 条 warning
 - ✅ 容器内走真实网络调用 `getChinaHotTopics()`：**50 条热搜、682 ms**
 - ✅ 容器内由 entrypoint 生成 `config/config.json`：确认新字段全部落盘（`queryEngines: ["china","local"]`、`chinaApi`、`pushplus`、`serverchan`）
-- ✅ Control API `/health` 返回 `{"ok":true,"version":"5.0.0-ch.8",...}`
+- ✅ Control API `/health` 返回 `{"ok":true,"version":"5.0.0-ch.10",...}`
 - ✅ 容器内 `patchright` 真实网络复现 `www.bing.com` → `cn.bing.com` 跳转；修复后 `submitSearch` **529 ms 通过**（修复前 45120 ms 超时）
 - ✅ 容器内直连 `/api/getuserinfo`：确认 `counters` 无 `mobileSearch`，ch.4 记为 `unavailable (skipped)`
 - ✅ `getChinaHotTopics()` 单元测试 7 项全通过（`npm test`，< 200 ms）
