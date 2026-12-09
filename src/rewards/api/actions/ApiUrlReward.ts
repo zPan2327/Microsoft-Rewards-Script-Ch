@@ -21,7 +21,18 @@ export class ApiUrlReward extends BaseActivity {
             return activityResult('skipped', 'offer-excluded', offerId)
         }
         const live = await this.bot.rewards.resolveOffer(offerId)
-        if (!live) return this.reportThroughFlyout(promotion)
+        if (!live) {
+            // 国区账号经常在 dashboard 里查不到这些 offer，只能走 flyout；flyout 拿不到确认时，
+            // 若还有 App token，再试一次 dapi（无序 action id 的场景大多落在这里）。
+            const flyout = await this.reportThroughFlyout(promotion)
+            if (flyout.status !== 'unconfirmed' || !this.dapiToken()) return flyout
+            this.bot.logger.info(
+                this.bot.isMobile,
+                'URL-REWARD-API',
+                `Offer not resolvable and flyout unconfirmed; trying dapi activities | offerId=${offerId}`
+            )
+            return this.reportThroughDapi(promotion, this.verifier(offerId))
+        }
         if (!live.reportable) {
             this.bot.logger.debug(
                 this.bot.isMobile,
@@ -122,11 +133,15 @@ export class ApiUrlReward extends BaseActivity {
      * 页面 bundle 里拿不到 `reportActivity` 时使用。凭据是登录阶段取得的
      * MBI_SSL App token，请求身份与 App 端一致（SAAndroid）。
      */
-    private async reportThroughDapi(promotion: BasePromotion, verifier: OfferVerifier): Promise<ActivityResult> {
-        const offerId = promotion.offerId
+    private dapiToken(): string {
         // 桌面会话只取到 desktop token，移动会话取到 mobile token；两者都是 MBI_SSL scope，
         // dapi 的 activities 接口对哪一种都接受。
-        const token = this.bot.accessTokens.mobile || this.bot.accessTokens.desktop
+        return this.bot.accessTokens.mobile || this.bot.accessTokens.desktop
+    }
+
+    private async reportThroughDapi(promotion: BasePromotion, verifier: OfferVerifier): Promise<ActivityResult> {
+        const offerId = promotion.offerId
+        const token = this.dapiToken()
         if (!token) {
             this.bot.logger.warn(
                 this.bot.isMobile,
