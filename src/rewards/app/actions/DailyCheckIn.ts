@@ -58,14 +58,9 @@ export class DailyCheckIn extends BaseActivity {
             )
         }
         if (isAppPromotionComplete(before)) return activityResult('skipped', 'already-complete', offerId)
-        const lastUpdated = Date.parse(before.attributes.last_updated ?? '')
-        if (
-            Number.isFinite(lastUpdated) &&
-            this.bot.utils.formatDate(lastUpdated, this.bot.userData.timezone) ===
-                this.bot.utils.formatDate(Date.now(), this.bot.userData.timezone)
-        )
-            return activityResult('skipped', 'already-complete', offerId)
         let previousBalance: number | null = beforeBalance
+        let gainedFromResponse: number | null = null
+        let duplicate = false
         try {
             const submission = await this.bot.appPlatform.submitActivity(
                 {
@@ -81,11 +76,17 @@ export class DailyCheckIn extends BaseActivity {
             )
             previousBalance = submission.previousBalance
             const responseBalance = submission.data?.response?.balance
+            const activity = submission.data?.response?.activity
+            duplicate = submission.data?.response?.isDuplicate === true
+            const gained = pointValue(activity?.p)
+            if (gained !== null && gained > 0) gainedFromResponse = gained
             this.bot.logger.debug(
                 this.bot.isMobile,
                 'DAILY-CHECK-IN',
                 `Daily Check-In request sent; verifying completion | type=103 | channel=${channel} | status=${submission.status}` +
-                    ` | previousBalance=${previousBalance} | responseBalance=${Number.isFinite(responseBalance) ? responseBalance : 'unknown'}`
+                    ` | activityP=${activity?.p ?? 'unknown'} | activityType=${activity?.type ?? 'unknown'}` +
+                    ` | isDuplicate=${duplicate} | previousBalance=${previousBalance}` +
+                    ` | responseBalance=${Number.isFinite(responseBalance) ? responseBalance : 'unknown'}`
             )
         } catch (error) {
             this.bot.signal.throwIfAborted()
@@ -95,6 +96,24 @@ export class DailyCheckIn extends BaseActivity {
                 'DAILY-CHECK-IN',
                 `Submission uncertain; verifying without resubmitting | ${String(error)}`
             )
+        }
+        if (gainedFromResponse !== null) {
+            const summary =
+                `Daily Check-In confirmed by response | type=103 | offerId=${offerId}` +
+                ` | activityP=${gainedFromResponse} | previousBalance=${previousBalance}`
+            this.bot.logger.debug(this.bot.isMobile, 'DAILY-CHECK-IN', summary)
+            await this.refreshBalance(previousBalance)
+            return activityResult('confirmed', 'check-in-response-confirmed', offerId, gainedFromResponse)
+        }
+        if (duplicate) {
+            // 国区 type 103 重复提交返回 p=0 且 isDuplicate=false，只有明确 true 才视为「今天已签」，
+            // 避免把「同日重跑」误报成失败，也避免把 p=0 当成签到成功。
+            this.bot.logger.info(
+                this.bot.isMobile,
+                'DAILY-CHECK-IN',
+                `Daily Check-In already recorded today | type=103 | offerId=${offerId}`
+            )
+            return activityResult('skipped', 'already-complete', offerId)
         }
         let result = await this.verifyOffer(before, headers, 6, beforeBalance)
 

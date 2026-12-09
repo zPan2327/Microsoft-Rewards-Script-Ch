@@ -61,6 +61,13 @@ export const LOGIN_SELECTORS = {
 const ALTERNATE_EMAIL_HINT =
     /(?:以\s*[""“”'`]?[\w.*+-]{1,10}[""“”'`]?\s*开头)|(?:starts?\s+with\s+[""“”'`]?[\w.*+-]+)|(?:[\w.*+-]*\*[\w.*+-]*@)|(?:@[\w.*-]*\*)/i
 
+/**
+ * 验证器代码页与邮箱/短信验证码页的 DOM 几乎相同（都是 `codeEntry` + `input[name="otc"]`），
+ * 唯一稳定的区别是副标题文案。判成 OTP_CODE_ENTRY 会一路走到「脚本读不了邮箱」，
+ * 而验证器代码本来就能用 totpSecret 算出来。
+ */
+const AUTHENTICATOR_CODE_HINT = /authenticat|验证器|驗證器|身份验证|身份驗證|two-?factor|two-?step|双因素|雙因素|令牌/i
+
 export class LoginStateDetector {
     constructor(
         private readonly bot: Pick<BotContext, 'signal' | 'utils'>,
@@ -203,7 +210,18 @@ export class LoginStateDetector {
             results.push('RECOVERY_EMAIL_INPUT')
         }
 
+        // 新版验证器代码页：`codeEntry` 容器里放的是 `input[name="otc"]`，副标题会点名 Authenticator。
+        // 这种情况必须按 TOTP 处理，否则 OTP 分支只会点 footer/返回，永远不填码（issue #1 账号 1）。
+        const authenticatorCodeView =
+            !alternateEmailView && controls.visible.totpInput && AUTHENTICATOR_CODE_HINT.test(controls.subtitleText)
+        if (authenticatorCodeView) {
+            results.push('2FA_TOTP')
+        }
+
         let foundStates = results.filter((s): s is LoginState => s !== null)
+        if (authenticatorCodeView) {
+            foundStates = foundStates.filter(state => state !== 'OTP_CODE_ENTRY')
+        }
 
         // 微软备用邮箱/邮箱验证页有时也会暴露 input#usernameEntry 或 input[type=email]，
         // 若仍按 EMAIL_INPUT 处理，Login.ts 会把主邮箱填进备用邮箱框，触发微软前端

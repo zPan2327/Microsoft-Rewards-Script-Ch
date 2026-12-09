@@ -60,13 +60,9 @@ export class AppPlatformClient {
                     days.every((day, index) => day === index + 1)
                         ? days[progress % days.length]
                         : undefined
-                const lastUpdated = Date.parse(attrs.last_updated ?? '')
-                const alreadyCheckedIn =
-                    Number.isFinite(lastUpdated) &&
-                    this.bot.utils.formatDate(lastUpdated, this.bot.userData.timezone) ===
-                        this.bot.utils.formatDate(Date.now(), this.bot.userData.timezone)
-                const remaining =
-                    complete || alreadyCheckedIn ? 0 : day === undefined ? null : pointValue(attrs[`day_${day}_points`])
+                // `last_updated` 是服务端刷新时间，几乎恒等于「今天」，不能用来判断是否已签到
+                // （否则每天都会把签到误跳过，上游 #635 / 灵感仓库 v4.3.4）。只认 complete。
+                const remaining = complete ? 0 : day === undefined ? null : pointValue(attrs[`day_${day}_points`])
                 checkIn = checkIn === null || remaining === null ? null : checkIn + remaining
             }
         }

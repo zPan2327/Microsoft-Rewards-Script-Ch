@@ -6,6 +6,7 @@ import type { Page } from 'patchright'
 import { BrowserTaskPage } from '../../../browser/BrowserTaskPage'
 import { URLs } from '../../../constants/urls'
 import { localeRequestHeaders } from '../../../network/RequestHeaders'
+import { mergeRequestHeaders } from '../../../network/HttpClient'
 import type { BotContext } from '../../../core/BotContext'
 import type { PageSnapshot, ParsedOffer, StreakState } from '../parsers/RewardsPageParser'
 import type { AppDashboardData, Promotion } from '../../app/types/AppDashboardData'
@@ -296,6 +297,12 @@ export class EdgeBrowsing extends BaseActivity {
                     offer = this.findActivationTarget(snapshot)
                 }
             }
+            // 桌面 App 身份请求 /earn 时页面不带 Edge 连续浏览卡片（上游 #653），
+            // 用普通浏览器身份再读一次，这条响应才包含完整的 streak 数据。
+            if (!offer) {
+                const variant = await this.readBrowserActivationSnapshot()
+                if (variant) offer = this.findActivationTarget(variant)
+            }
             if (!offer) {
                 const streak = snapshot ? this.findStreak(snapshot.streaks) : this.findStreak()
                 if (streak?.isEnabled) return activationOutcome('already-active', 'already-active')
@@ -451,11 +458,50 @@ export class EdgeBrowsing extends BaseActivity {
         return response.data
     }
 
+    /**
+     * 用普通浏览器身份读取 `/earn` 并解析快照。
+     *
+     * Rewards 桌面 App 形态的 `/earn` 响应会省略 Edge 连续浏览卡片，导致激活发现
+     * 恒落到 `activation-data-unavailable`。这里补一次浏览器身份读取作为回退。
+     */
+    private async readBrowserActivationSnapshot(): Promise<PageSnapshot | null> {
+        try {
+            const response = await this.bot.sessionState.browserRequest<string>({
+                url: URLs.rewards.earn,
+                method: 'GET',
+                headers: mergeRequestHeaders(
+                    {
+                        ...localeRequestHeaders(this.bot.accountLocale.acceptLanguage),
+                        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                        'Cache-Control': 'no-cache'
+                    },
+                    this.bot.browser.userAgentManager.getRequestHeaders(this.bot.isMobile)
+                ),
+                responseType: 'text',
+                retries: 0
+            })
+            if (response.status < 200 || response.status >= 300 || typeof response.data !== 'string') return null
+            return this.bot.pageParser.snapshotPage(response.data)
+        } catch (error) {
+            this.bot.signal.throwIfAborted()
+            this.bot.logger.debug(
+                this.bot.isMobile,
+                LOG_TAG,
+                `Browser-variant activation read failed | ${error instanceof Error ? error.message : String(error)}`
+            )
+            return null
+        }
+    }
+
     private async confirmActivation(offerId: string, page?: Page): Promise<boolean | null> {
         try {
-            const snapshot = page
+            let snapshot = page
                 ? this.bot.pageParser.snapshotPage(await this.readActivationHtml(page))
                 : await this.bot.rewards.refreshEarnSnapshot()
+            if (snapshot && !snapshot.streaks.some(streak => this.isEdgeBrowsingPartner(streak.partner))) {
+                const variant = await this.readBrowserActivationSnapshot()
+                if (variant) snapshot = variant
+            }
             if (!snapshot) return null
 
             if (!page) this.bot.reactSnapshot = snapshot

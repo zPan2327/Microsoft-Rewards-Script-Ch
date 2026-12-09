@@ -132,7 +132,7 @@ export interface WebhookPushPlusConfig {
     channel?: string
 }
 
-/** ServerChan Turbo (WeChat, sctapi.ft07.com) push channel. */
+/** ServerChan Turbo (WeChat, sctapi.ftqq.com) push channel. */
 export interface WebhookServerChanConfig {
     enabled?: boolean
     sendKey: string

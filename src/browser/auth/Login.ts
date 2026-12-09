@@ -373,7 +373,18 @@ export class Login {
 
             case 'ERROR_ALERT': {
                 const alertEl = page.locator(this.selectors.errorAlert)
-                const errorMsg = await alertEl.innerText().catch(() => 'Unknown Error')
+                const alertText = await alertEl.innerText().catch(() => null)
+                // 空 role=alert 容器在页面上很常见（占位符），不能当成账号错误（v4.3.2.4）：
+                // 否则会抛出一个原因为空的 Microsoft login error，白白判掉整个账号。
+                if (alertText !== null && alertText.trim() === '') {
+                    this.bot.logger.debug(
+                        this.bot.isMobile,
+                        'LOGIN',
+                        'Empty alert container present; treating as non-fatal'
+                    )
+                    return true
+                }
+                const errorMsg = alertText?.trim() || 'Unknown Error'
                 this.bot.logger.error(this.bot.isMobile, 'LOGIN', `Account error: ${errorMsg}`)
 
                 // 备用邮箱填错时微软停在错误提示上而不是退回验证页。既然账号配置了
@@ -766,6 +777,18 @@ export class Login {
 
             // Enter your code - prefer its alternate-method footer before Back to avoid an email-code loop
             case 'OTP_CODE_ENTRY': {
+                // 兜底：副标题文案没命中「验证器」关键字，但页面确实有 otc 输入框且账号配了 TOTP，
+                // 说明这就是验证器代码页（邮箱码页不会同时给我们可用的 totpSecret）。先填码再谈返回。
+                if (account?.totpSecret && (await this.checkSelector(page, this.selectors.totpInput))) {
+                    this.bot.logger.info(
+                        this.bot.isMobile,
+                        'LOGIN',
+                        'Code entry page exposes an otc input and the account has a TOTP secret; entering TOTP'
+                    )
+                    await this.totp2FALogin.handle(page, account.totpSecret)
+                    return true
+                }
+
                 this.bot.logger.debug(
                     this.bot.isMobile,
                     'LOGIN',

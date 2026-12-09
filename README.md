@@ -1,4 +1,4 @@
-# Microsoft Rewards Script · 中文版（v5.0.0-ch.8）
+# Microsoft Rewards Script · 中文版（v5.0.0-ch.9）
 
 [![CI](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/actions/workflows/ci.yml/badge.svg?branch=v5-china)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zPan2327/Microsoft-Rewards-Script-Ch?label=release&color=blue)](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/releases)
@@ -14,7 +14,7 @@
 
 - 上游基线：`TheNetsky/Microsoft-Rewards-Script` 分支 `v5`，commit `eac1718`，版本 5.0.0（2026-10-31）
 - 灵感来源：[chiihero/Microsoft-Rewards-Script](https://github.com/chiihero/Microsoft-Rewards-Script)（国内本地化思路与接口契约参考）
-- 本版版本：`5.0.0-ch.8`（变更记录见 [CHANGELOG.md](CHANGELOG.md)）
+- 本版版本：`5.0.0-ch.9`（变更记录见 [CHANGELOG.md](CHANGELOG.md)）
 - 许可：GPL-3.0-or-later（与原项目一致，分发修改版需同样开源）
 
 > 与上游的完整差异（逐文件）见 [PATCHES.md](PATCHES.md)；上游同步流程见 [UPSTREAM.md](UPSTREAM.md)。
@@ -32,7 +32,7 @@
 | 中国热搜查询源         | ❌                   | ✅   | 百度/头条/抖音/微博/知乎，经 gmya.net 聚合        |
 | 中文查询词库           | ❌（`local` 仅英文） | ✅   | `src/data/search-queries.json` 新增 `zh`（83 条） |
 | PushPlus 微信推送      | ❌                   | ✅   | 支持 `txt/html/markdown` 模板                     |
-| Server酱 微信推送      | ❌                   | ✅   | Turbo 版 `sctapi.ft07.com`                        |
+| Server酱 微信推送      | ❌                   | ✅   | Turbo 版 `sctapi.ftqq.com`                        |
 | 中文运行摘要           | ❌                   | ✅   | 每轮/每账户结束额外输出一条中文摘要，可推送       |
 | 国内推荐配置           | —                    | ✅   | `config.example.json` 为国内保守档                |
 | 国内网络可用性         | ❌ 桌面搜索必然超时  | ✅   | `cn.bing.com` 兼容，见下文 ch.4 说明              |
@@ -41,6 +41,27 @@
 | `rewardsMode: api`     | ✅                   | ✅   | 原样保留，未改动                                  |
 | Control API（28 端点） | ✅                   | ✅   | 原样保留                                          |
 | 会话库 / 分层架构      | ✅                   | ✅   | 原样保留                                          |
+
+### ch.9：签到、抓取容错与国区 dapi 回退
+
+ch.9 把上游基线之后的两个修复（#652 / #653）与灵感仓库里经过实测的几处修复一起搬了过来，
+并补上 Issue #1 剩下的「验证器代码页被判成邮箱验证码页」：
+
+| 缺陷                                                          | 表现                                            | ch.9 处理                                                                      |
+| ------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| 仪表盘拉取没有整轮重试、cookie 同步无上限（上游 #652）        | 单次请求卡住就跳过全部回退通道，整轮 earn 中止  | 3 轮重试 + cookie 同步限时 5s                                                  |
+| 桌面 App 身份读 `/earn` 拿不到 Edge 卡片（上游 #653）         | 激活恒为 `activation-data-unavailable`          | 补一次浏览器身份读取                                                           |
+| 用 `last_updated` 判「今日已签到」（上游 #635 / 灵感 v4.3.4） | Bing App 连续签到天天被跳过，连胜停在 `0/7`     | 只认 `complete`，解析 `activity.p` / `isDuplicate`                             |
+| `browser.close()` 偶发不返回（上游 #650）                     | Windows 上关闭浏览器后整轮挂住                  | 10s 超时后继续                                                                 |
+| ServerChan 域名写成 `sctapi.ft07.com`（灵感 PR #76）          | 配置成功、无报错、收不到消息                    | 改为 `sctapi.ftqq.com`                                                         |
+| bootstrap 硬断言 `section#dailyset`（灵感 PR #81）            | 前端改版后整轮中止，尽管 offers 已解析出来      | 「有 dailyset 或解析出 offers」都算成功，抓取重试                              |
+| 搜索入口 `goto` 无重试（灵感 PR #85）                         | 一次连接重置丢掉当天整段搜索                    | 入口/重载 3 次退避重试                                                         |
+| 空 `role=alert` 视为致命（灵感 v4.3.2.4）                     | 占位容器让账号以空原因失败                      | 空文本只记 debug                                                               |
+| 验证器代码页被判成 `OTP_CODE_ENTRY`（Issue #1 续）            | 页面上有 `otc` 却从不填 TOTP，20 多秒后快速失败 | 按副标题判 `2FA_TOTP`，OTP 分支也先尝试 TOTP                                   |
+| 国区 bundle 缺 `reportActivity`（灵感 PR #58 / issue #79）    | 每日任务整段跳过、当天 0 分                     | api 模式回退 `dapi/me/activities`（type 101 + offerid），国区账号 3 项实测 +30 |
+
+验证脚本：`npm run verify:login-dom` 新增「验证器代码页」用例（判定应为 `2FA_TOTP`），
+`npm test` 新增 `test/checkin.test.cjs`。
 
 ### ch.8：登录流程健壮性（[Issue #1](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/issues/1)）
 
@@ -142,7 +163,7 @@ docker compose logs -f
 不想自己构建的话，可以直接用已发布的镜像（由 GitHub Actions 在每次发版时构建）：
 
 ```bash
-docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.8
+docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.9
 ```
 
 把 `compose.yaml` 里的 `build:` 段换成镜像即可：
@@ -150,7 +171,7 @@ docker pull ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.8
 ```yaml
 services:
     microsoft-rewards-script:
-        image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.8
+        image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.9
         # 其余保持不变
 ```
 

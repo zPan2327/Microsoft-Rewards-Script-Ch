@@ -16,6 +16,16 @@ const STREAK_ACTION_NAMES = [
     'reportStreakProtection'
 ]
 
+const BOOTSTRAP_FETCH_ATTEMPTS = 3
+const BOOTSTRAP_FETCH_TIMEOUT_MS = 45_000
+const BOOTSTRAP_GOTO_TIMEOUT_MS = 60_000
+
+/** Rewards 页面是 React Server Components，真实负载里一定有 flight 数据或至少一个 section。 */
+function looksLikeRewardsPayload(body: string): boolean {
+    if (!body) return false
+    return body.includes('__next_f') || /<section\b/i.test(body)
+}
+
 export class ServerActions {
     private rewardsDeploymentIds = { mobile: '', desktop: '' }
     private readonly discovery: ActionDiscovery
@@ -34,7 +44,8 @@ export class ServerActions {
 
     async bootstrap(page: Page): Promise<void> {
         try {
-            await page.goto(URLs.rewards.earn, { waitUntil: 'domcontentloaded' })
+            // 直连首次请求偏慢，30s 在这个页面上不够（灵感仓库 PR #81 实测）。
+            await page.goto(URLs.rewards.earn, { waitUntil: 'domcontentloaded', timeout: BOOTSTRAP_GOTO_TIMEOUT_MS })
             await this.dismissRewardsWelcomeDialog(page)
             await this.bot.browser.utils.dismissMessages(page)
 
@@ -52,10 +63,15 @@ export class ServerActions {
 
             this.bot.nextActions = await this.discovery.resolve(page, sources)
 
-            const dashboardRendered = /<section\b[^>]*\bid=["']dailyset["']/i.test(sources.join('\n'))
+            // 前端改版后 `/earn`、`/dashboard` 已不再渲染 `section#dailyset`（灵感仓库 PR #81）。
+            // 硬性断言会把「数据其实已经解析出来」的整轮流程直接中止，所以放宽为：
+            // 有 dailyset section，或快照确实解析出了 offers，都算渲染成功。
+            const dashboardRendered =
+                /<section\b[^>]*\bid=["']dailyset["']/i.test(sources.join('\n')) ||
+                this.bot.reactSnapshot.offers.length > 0
             if (!dashboardRendered) {
                 throw new Error(
-                    'Rewards dashboard did not render (no section#dailyset) - likely a login/redirect issue, aborting'
+                    'Rewards dashboard did not render (no offers and no section#dailyset) - likely a login/redirect issue, aborting'
                 )
             }
 
@@ -117,24 +133,42 @@ export class ServerActions {
     }
 
     private async fetchBootstrapHtml(page: Page, url: string, route: string): Promise<string> {
-        try {
-            const res = await this.fetchBrowserText(page, url)
-            if (res.status >= 200 && res.status < 300) return res.body
-
-            this.bot.logger.warn(
-                this.bot.isMobile,
-                'BOOTSTRAP',
-                `Failed to fetch ${route} HTML | status=${res.status} - snapshot and action discovery may be incomplete`
-            )
-        } catch (error) {
-            this.bot.logger.warn(
-                this.bot.isMobile,
-                'BOOTSTRAP',
-                `Failed to fetch ${route} HTML | error=${error instanceof Error ? error.message : String(error)} - snapshot and action discovery may be incomplete`
-            )
+        let lastBody = ''
+        for (let attempt = 1; attempt <= BOOTSTRAP_FETCH_ATTEMPTS; attempt++) {
+            try {
+                const res = await this.fetchBrowserText(page, url)
+                if (res.status >= 200 && res.status < 300) {
+                    // 拿到 SPA 空壳不算成功，必须是带 flight 数据/ section 的 RSC 负载
+                    if (looksLikeRewardsPayload(res.body)) return res.body
+                    lastBody = res.body || lastBody
+                    this.bot.logger.warn(
+                        this.bot.isMobile,
+                        'BOOTSTRAP',
+                        `Fetched ${route} HTML without RSC payload | attempt=${attempt}/${BOOTSTRAP_FETCH_ATTEMPTS}`
+                    )
+                } else {
+                    lastBody = res.body || lastBody
+                    this.bot.logger.warn(
+                        this.bot.isMobile,
+                        'BOOTSTRAP',
+                        `Failed to fetch ${route} HTML | status=${res.status} | attempt=${attempt}/${BOOTSTRAP_FETCH_ATTEMPTS}` +
+                            ' - snapshot and action discovery may be incomplete'
+                    )
+                }
+            } catch (error) {
+                this.bot.signal.throwIfAborted()
+                this.bot.logger.warn(
+                    this.bot.isMobile,
+                    'BOOTSTRAP',
+                    `Failed to fetch ${route} HTML | attempt=${attempt}/${BOOTSTRAP_FETCH_ATTEMPTS}` +
+                        ` | error=${error instanceof Error ? error.message : String(error)}` +
+                        ' - snapshot and action discovery may be incomplete'
+                )
+            }
+            if (attempt < BOOTSTRAP_FETCH_ATTEMPTS) await this.bot.utils.wait(1000)
         }
 
-        return ''
+        return lastBody
     }
 
     private async fetchBrowserText(page: Page, url: string): Promise<{ status: number; body: string }> {
@@ -144,7 +178,8 @@ export class ServerActions {
                 method: 'GET',
                 headers: {},
                 responseType: 'text',
-                allowNodeFallback: false
+                allowNodeFallback: false,
+                timeout: BOOTSTRAP_FETCH_TIMEOUT_MS
             },
             page
         )

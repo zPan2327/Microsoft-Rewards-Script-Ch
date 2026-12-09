@@ -94,9 +94,27 @@ export class BingSearchPage extends BaseActivity {
     }
 
     async open(page: Page): Promise<void> {
-        await page.goto(URLs.bing.origin, {
-            waitUntil: 'domcontentloaded',
-            timeout: browserTimeout(this.bot, 'navigation')
-        })
+        // 入口导航一次 `ERR_CONNECTION_RESET` 会把当天整段搜索丢掉（灵感仓库 PR #85）：
+        // 这里只对入口/重载做 3 次退避重试，第 3 次仍失败则上抛原错误，行为与之前一致。
+        const retryDelays = [5_000, 15_000]
+        for (let attempt = 1; attempt <= retryDelays.length + 1; attempt++) {
+            try {
+                await page.goto(URLs.bing.origin, {
+                    waitUntil: 'domcontentloaded',
+                    timeout: browserTimeout(this.bot, 'navigation')
+                })
+                return
+            } catch (error) {
+                this.bot.signal.throwIfAborted()
+                if (attempt > retryDelays.length || page.isClosed()) throw error
+                this.bot.logger.warn(
+                    this.bot.isMobile,
+                    'SEARCH-BING',
+                    `Bing entry navigation failed; retrying | attempt=${attempt}/${retryDelays.length + 1}` +
+                        ` | ${error instanceof Error ? error.message.split(/\r?\n/, 1)[0] : String(error)}`
+                )
+                await this.bot.utils.wait(retryDelays[attempt - 1]!)
+            }
+        }
     }
 }

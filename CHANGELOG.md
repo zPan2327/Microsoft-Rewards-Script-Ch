@@ -5,6 +5,58 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.9] - 2026-12-10
+
+主题：**同步上游两个修复 + 签到误跳过 + 国区 dapi 回退 + 一批登录/抓取容错**。
+本版不含新配置项，升级后行为变化集中在「本来该做却没做」的路径上。
+
+### 修复
+
+- **仪表盘拉取整轮重试**（同步上游 #652，`src/rewards/shared/data/AccountData.ts`）
+  单次 `getuserinfo` 卡住会吃掉整段 dashboard 预算，剩余回退通道被跳过，整轮 earn 直接中止。
+  现在整轮最多 3 次、每次都有独立预算；cookie 同步限时 `min(5s, 剩余预算)`，超时先用缓存 cookie 继续；
+  `error` 级「数据不可用」只在最后一轮输出，避免瞬时抖动触发告警。
+- **Edge 浏览激活状态加浏览器身份回退**（同步上游 #653，`src/rewards/shared/edge/EdgeBrowsing.ts`）
+  桌面 App 身份请求 `/earn` 时页面不给 Edge 连续浏览卡片，激活发现恒为 `activation-data-unavailable`；
+  现补一次普通浏览器身份读取，确认激活时同样回退。
+- **Bing App 连续签到不再被 `last_updated` 误跳过**（上游 #635 / 灵感仓库 v4.3.4）
+  `last_updated` 是服务端刷新时间，几乎恒等于「今天」，原逻辑因此每天把签到判成「已签到」，
+  `bingapp` 连胜长期停在 `0/7`。现在只在 `attributes.complete === 'true'` 时跳过；
+  解析提交响应里的 `activity.p` / `activity.type` / `isDuplicate`，按 `p>0` → 余额差 → `isDuplicate` 的顺序确认，
+  「今日可赚」里同样的 `last_updated` 折算也一并去掉。
+- **Windows 关闭浏览器不再挂住整轮**（上游 #650，`src/browser/BrowserManager.ts`）
+  `browser.close()` 偶发不返回，导致下一个账号永远不启动；现在 10s 超时后记录告警并继续。
+- **ServerChan 推送域名修正**（灵感仓库 PR #76，`src/logging/ServerChan.ts`）
+  `sctapi.ft07.com` 不是有效地址（Turbo 是 `sctapi.ftqq.com`，Server酱³ 才是 `{uid}.push.ft07.com/send/...`），
+  原配置表现为「保存成功、没有报错、收不到消息」。
+- **bootstrap 不再硬依赖 `section#dailyset`**（灵感仓库 PR #81，`src/rewards/shared/http/ServerActions.ts`）
+  前端改版去掉该 section 时，原断言会把已经解析出 offers 的整轮流程直接中止。现在「有 dailyset 或解析出 offers」
+  都算渲染成功；抓取改为 45s × 3 次并要求 RSC 负载（`__next_f` / `<section`），`/earn` 首次导航超时 30s → 60s。
+- **搜索入口导航容错**（灵感仓库 PR #85，`src/rewards/browser/search/BingSearchPage.ts`）
+  入口 `goto` 一次 `ERR_CONNECTION_RESET` 会让当天整段搜索归零；现在入口/重载做 3 次退避（5s / 15s），
+  第 3 次仍失败才上抛原错误。
+- **空 `role=alert` 容器不再判致命**（灵感仓库 v4.3.2.4，`src/browser/auth/Login.ts`）
+  占位用的空 alert 会让账号以一个「原因为空」的错误失败；现在空文本只记 debug 并继续等待。
+- **验证器代码页按副标题判 `2FA_TOTP`**（Issue #1 续，`src/browser/auth/LoginStateDetector.ts` / `Login.ts`）
+  新版验证器页与邮箱码页 DOM 相同（`codeEntry` + `input[name="otc"]`），原先被判成 `OTP_CODE_ENTRY`，
+  而 OTP 分支从不填 TOTP，结果 20 多秒后快速失败。现在副标题含 `Authenticator` / `验证器` 等关键字即判 `2FA_TOTP`；
+  若副标题没命中但页面有 `otc` 且账号配了 `totpSecret`，OTP 分支也会先填 TOTP。
+- **`reportActivity` 缺失时回退 App dapi 上报**（灵感仓库 PR #58 / issue #79，`src/rewards/api/actions/ApiUrlReward.ts`）
+  国区前端改版后 bundle 可能没有 `reportActivity`，原逻辑直接跳过整个每日任务。现在回退到
+  `dapi/me/activities`（`type: 101` + `attributes.offerid` + `channel: SAAndroid`），用登录阶段取得的 App token；
+  成功以响应里的 `activity.p` 为准，`isDuplicate` 记为已做过，未确认时再走原有的 offer 校验。
+
+### 验证
+
+- `npm test` 32/32（新增 `test/checkin.test.cjs` 与验证器判定断言）
+- `npm run verify:login-dom` 6 个复刻页面：邮箱码页 → `OTP_CODE_ENTRY`，验证器码页 → `2FA_TOTP`
+- 国区账号 dapi 实测（2026-12-10 00:20，NAS 容器内隔离副本，账号 `7265***@qq.com` / geo=CN）：
+  在 action id 缺失的分支上连续上报 3 个 Daily Set 子项，均返回
+  `status=200 | activityP=10 | activityType=101 | isDuplicate=false`，
+  余额 `10995 → 11005 → 11015 → 11025`（+30），随后快照确认 `offer-complete`。
+- 同一次运行里签到提交为 `type=103 | channel=SAIOS | activityP=0 | isDuplicate=false`，
+  回读未完成 → 记 `offer-progress-unchanged`（当日重跑的正常表现，不再被 `last_updated` 误跳过）。
+
 ## [5.0.0-ch.8] - 2026-12-08
 
 主题：**登录流程健壮性补齐** —— 备用邮箱页识别不再依赖单一容器、提交后等待视图真正切换、

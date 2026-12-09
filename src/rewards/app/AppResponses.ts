@@ -18,7 +18,20 @@ const DashboardSchema = z.object({
 
 const ActivitySchema = z.object({
     code: z.literal(0),
-    response: z.object({ balance: z.number().finite().nonnegative().optional() }).nullish()
+    response: z
+        .object({
+            balance: z.number().finite().nonnegative().optional(),
+            // 签到/活动接口会回传本次活动实际到账积分与重复标记，
+            // 比余额差和 last_updated 可靠（上游 #635 / 国区签到）。
+            activity: z
+                .object({
+                    p: z.number().finite().optional(),
+                    type: z.number().finite().optional()
+                })
+                .nullish(),
+            isDuplicate: z.boolean().optional()
+        })
+        .nullish()
 })
 
 export type AppActivityResponse = z.infer<typeof ActivitySchema>

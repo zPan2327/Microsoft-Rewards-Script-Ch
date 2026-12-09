@@ -50,7 +50,7 @@
   自动获得：并发 1、每秒 2 条限速、429 重试、队列满丢弃告警、摘要优先（`RUN-END`/`ACCOUNT-END` 优先级 10）。
 - PushPlus：`POST https://www.pushplus.plus/send`，`{ token, title, content, template, channel? }`，
   标题为 `<标题> · <级别中文>`，`template` 支持 `txt/html/markdown`（默认 markdown）。
-- Server酱 Turbo：`POST https://sctapi.ft07.com/<sendKey>.send`，`{ title, desp, tags }`，
+- Server酱 Turbo：`POST https://sctapi.ftqq.com/<sendKey>.send`，`{ title, desp, tags }`，
   `tags` 按级别映射为「错误 / 警告」。
 - 内容超长会截断（PushPlus 18000 字符、Server酱 30000 字符），避免请求体被服务端拒绝。
 
@@ -307,3 +307,67 @@ docker compose config -q
 需先 `npm run install:browser`；对比上游时设置 `UPSTREAM_DIR`），
 `grep -n "stateVisits" src/browser/auth/Login.ts`，`grep -n 'timeout: 500' src/browser/auth/methods/Totp2FALogin.ts`
 （应为无输出）。
+
+---
+
+## 14. ch.9：上游 #652/#653、签到误跳过、国区 dapi 回退与容错
+
+本节的改动来源有三类：上游 `v5` 基线之后的两个 commit、灵感仓库（V4-china）已验证的修复、
+以及 Issue #1 剩下的登录状态分流。
+
+### 14.1 同步上游
+
+| 上游      | 文件                                      | 改动                                                                                                                        |
+| --------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ecfb5f3` | `src/rewards/shared/data/AccountData.ts`  | `getDashboardData()` 外层 3 轮重试（2s 可中断退避）；每轮 cookie 同步限时 `min(5s, 剩余预算)`；`error` 日志只在最后一轮输出 |
+| `bbfd47a` | `src/rewards/shared/edge/EdgeBrowsing.ts` | 新增 `readBrowserActivationSnapshot()`，激活发现与确认各回退一次浏览器身份读取                                              |
+
+### 14.2 签到判定（上游 #635 / 灵感仓库 v4.3.4）
+
+- `src/rewards/app/actions/DailyCheckIn.ts`：删掉 `last_updated == 今天 → 已签到`；
+  解析 `response.activity.p` / `activity.type` / `isDuplicate`，判定顺序 `p>0` → 余额差 → `isDuplicate` → 回读 `complete`。
+- `src/rewards/app/AppResponses.ts`：`ActivitySchema` 增加 `activity { p, type }` 与 `isDuplicate`。
+- `src/rewards/app/AppPlatformClient.ts`：`getEarnablePoints()` 的签到剩余额度同样只认 `complete`。
+
+### 14.3 浏览器关闭超时（上游 #650）
+
+`src/browser/BrowserManager.ts`：`closeBrowserProcess()` 用 10s `Promise.race`，超时记 warn 并继续。
+
+### 14.4 通知与抓取容错（灵感仓库）
+
+- `src/logging/ServerChan.ts`：`sctapi.ft07.com` → `sctapi.ftqq.com`（Turbo 正确域名；
+  Server酱³ 才是 `{uid}.push.ft07.com/send/{sendkey}.send`）。
+- `src/rewards/shared/http/ServerActions.ts`：bootstrap 断言放宽为「有 `section#dailyset` 或解析出 offers」；
+  `fetchBootstrapHtml` 45s × 3 次且要求 RSC 负载（`__next_f` / `<section`）；`/earn` 导航超时 60s。
+- `src/rewards/browser/search/BingSearchPage.ts`：`open()` 增加 3 次退避重试（5s / 15s）。
+- `src/browser/auth/Login.ts`：空 `role=alert` 只记 debug，不再抛「原因为空」的登录错误。
+
+### 14.5 登录状态：验证器代码页（Issue #1 续）
+
+- `src/browser/auth/LoginStateDetector.ts`：新增 `AUTHENTICATOR_CODE_HINT`；
+  当可见 `input[name="otc"]` 且副标题含 Authenticator / 验证器 / 2FA 等关键字时判 `2FA_TOTP`，
+  并从候选状态里剔除 `OTP_CODE_ENTRY`。
+- `src/browser/auth/Login.ts`：`OTP_CODE_ENTRY` 分支若账号有 `totpSecret` 且页面有 `otc`，先填 TOTP 再谈返回。
+- `test/dom/fixtures/authenticator-code.html` + `test/dom/verify-login-dom.cjs`：新增页面形态与断言
+  （邮箱码页必须仍是 `OTP_CODE_ENTRY`，验证器页必须是 `2FA_TOTP`）。
+
+### 14.6 国区 dapi 回退
+
+`src/rewards/api/actions/ApiUrlReward.ts`：`reportActivity` action id 缺失时不再直接跳过，
+改走 `dapi/me/activities`（`type: 101` + `attributes.offerid` + `channel: SAAndroid`），
+token 取 `accessTokens.mobile || accessTokens.desktop`；成功以 `activity.p > 0` 为准，
+`isDuplicate === true` 记为已做过。
+
+> 注意：dapi 回退依赖登录阶段取得的 MBI_SSL token。api 模式下如果所有 app 类 worker 都关闭
+> （`doDailyCheckIn` / `doAppPromotions` / `doReadToEarn` 全 false），桌面阶段没有 token，回退会记
+> `action-id-unavailable` 并跳过 —— 与行为预期一致。
+
+### 14.7 同步后自检
+
+```bash
+npm test                                  # 32/32（含 checkin 与验证器判定）
+npm run verify:login-dom                  # 6 个页面：邮箱码页 OTP / 验证器页 TOTP
+grep -n "alreadyCheckedIn" src/rewards/app/AppPlatformClient.ts    # 应无输出
+grep -n "sctapi.ft07.com" src/logging/ServerChan.ts                # 应无输出
+grep -n "section#dailyset" src/rewards/shared/http/ServerActions.ts # 只应出现在正则里
+```

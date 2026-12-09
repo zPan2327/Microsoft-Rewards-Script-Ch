@@ -162,3 +162,17 @@ test('TOTP 输入框等待时间足够渲染', () => {
     assert.doesNotMatch(totpSrc, /state: 'visible', timeout: 500 \}/)
     assert.doesNotMatch(totpSrc, /page\.\$\(this\.secondairyInputSelector\)/)
 })
+
+// 验证器代码页与邮箱验证码页 DOM 相同，只有副标题文案不同。
+// 判成 OTP_CODE_ENTRY 时脚本永远不会填 TOTP（issue #1 账号 1 的 24 秒快速失败）。
+test('验证器代码页按副标题判定为 2FA_TOTP', () => {
+    assert.match(detectorSrc, /const AUTHENTICATOR_CODE_HINT/)
+    assert.match(detectorSrc, /const authenticatorCodeView/)
+    assert.match(detectorSrc, /controls\.visible\.totpInput && AUTHENTICATOR_CODE_HINT\.test\(controls\.subtitleText\)/)
+    assert.match(detectorSrc, /foundStates = foundStates\.filter\(state => state !== 'OTP_CODE_ENTRY'\)/)
+})
+
+test('OTP 分支在配置了 TOTP 且有 otc 输入框时先填码', () => {
+    assert.match(loginSrc, /account\?\.totpSecret && \(await this\.checkSelector\(page, this\.selectors\.totpInput\)\)/)
+    assert.match(loginSrc, /await this\.totp2FALogin\.handle\(page, account\.totpSecret\)/)
+})

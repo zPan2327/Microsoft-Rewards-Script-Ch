@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <title>fixture: 验证器代码页（codeEntry + otc，副标题点名 Authenticator）</title>
+        <style>
+            body { font-family: 'Segoe UI', sans-serif; margin: 40px; }
+            .card { width: 440px; }
+            input { width: 100%; padding: 8px; margin: 8px 0; box-sizing: border-box; }
+            button { padding: 8px 20px; }
+        </style>
+    </head>
+    <body>
+        <div class="card" data-testid="identityBanner">
+            <img data-testid="accessibleImg" alt="logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+            <h1 data-testid="title">输入代码</h1>
+            <!-- 与邮箱验证码页 DOM 相同，只有副标题不同：这里点名 Authenticator -->
+            <div data-testid="subtitle">输入 Microsoft Authenticator 应用中的代码</div>
+            <form>
+                <div data-testid="codeEntry">
+                    <input id="otc-confirmation-input" name="otc" type="text" inputmode="numeric" data-kind="totp-code" />
+                </div>
+                <a id="back-button" href="#">返回</a>
+                <button data-testid="primaryButton" type="button">下一步</button>
+            </form>
+        </div>
+    </body>
+</html>

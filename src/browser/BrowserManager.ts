@@ -13,6 +13,8 @@ import { onBrowserPageCrash } from './BrowserPageHealth'
 
 import type { Account } from '../core/Account'
 
+const BROWSER_CLOSE_TIMEOUT_MS = 10_000
+
 interface BrowserCreationResult {
     context: BrowserContext
 }
@@ -222,7 +224,29 @@ class BrowserManager {
         this.rootAccountEmail = ''
         if (!browser) return
 
-        await browser.close().catch(() => undefined)
+        // Windows 上 `browser.close()` 偶发不返回（上游 #650）：Chromium 进程其实已经退出，
+        // 但 CDP 关闭的回执没回来，整个 run 就卡在这里，下一个账号永远不启动。
+        // 给关闭动作加上限，超时就继续，剩余清理交给进程退出。
+        let timer: NodeJS.Timeout | undefined
+        const closed = await Promise.race([
+            browser
+                .close()
+                .then(() => true)
+                .catch(() => true),
+            new Promise<boolean>(resolve => {
+                timer = setTimeout(() => resolve(false), BROWSER_CLOSE_TIMEOUT_MS)
+            })
+        ])
+        if (timer) clearTimeout(timer)
+
+        if (!closed) {
+            this.bot.logger.warn(
+                this.bot.isMobile,
+                'CLOSE-BROWSER',
+                `Chromium close timed out after ${BROWSER_CLOSE_TIMEOUT_MS / 1000}s; continuing`
+            )
+            return
+        }
         this.bot.logger.debug(this.bot.isMobile, 'CLOSE-BROWSER', 'Chromium process closed')
     }
 

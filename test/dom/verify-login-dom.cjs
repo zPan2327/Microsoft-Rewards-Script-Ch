@@ -47,7 +47,8 @@ const FIXTURES = [
     { file: 'password.html', case: '输入密码页（正常，回归）' },
     { file: 'proof-reused-id.html', case: '备用邮箱页：复用 #usernameEntry（Issue #1 账号 1）' },
     { file: 'proof-dedicated-id.html', case: '备用邮箱页：专用 id + 旧视图残留（上游 #651）' },
-    { file: 'otp-code.html', case: '邮箱验证码页（Issue #1 账号 2 卡死处）' }
+    { file: 'otp-code.html', case: '邮箱验证码页（Issue #1 账号 2 卡死处）' },
+    { file: 'authenticator-code.html', case: '验证器代码页（codeEntry + otc，副标题点名 Authenticator）' }
 ]
 
 // 填充策略对比：上游 / ch.7（修复前）/ 本版
@@ -153,6 +154,12 @@ async function main() {
         }
         if (row.case.startsWith('输入密码页') && row.patched !== 'PASSWORD_INPUT') {
             failures.push(`${row.case}: 本版判定为 ${row.patched}，应为 PASSWORD_INPUT`)
+        }
+        if (row.case.startsWith('邮箱验证码页') && row.patched !== 'OTP_CODE_ENTRY') {
+            failures.push(`${row.case}: 本版判定为 ${row.patched}，应为 OTP_CODE_ENTRY（不能填 TOTP）`)
+        }
+        if (row.case.startsWith('验证器代码页') && row.patched !== '2FA_TOTP') {
+            failures.push(`${row.case}: 本版判定为 ${row.patched}，应为 2FA_TOTP（否则永远不会填 TOTP）`)
         }
         const recovery = row.fills.find(f => f.label === '本版备用邮箱')
         if (row.case.startsWith('备用邮箱页') && recovery && recovery.value !== 'recovery@example.com') {
