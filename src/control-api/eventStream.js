@@ -10,10 +10,15 @@ const DRAIN_TIMEOUT_MS = 60000
 /** @param {StreamSource} source @param {number} logBufferSize */
 export function createEventStream(source, logBufferSize) {
     let clients = 0
+    // 每个 SSE 连接携带面板里"真正在看"的浏览器数（?viewers=N，缺省视为 1）
+    /** @type {Map<import('node:http').ServerResponse, number>} */
+    const viewersByClient = new Map()
     /** @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res @param {URL} url */
     const handler = (req, res, url) => {
         if (clients >= MAX_CLIENTS) return sendJson(res, 503, { error: 'Too many event streams; retry later.' })
         clients++
+        const declaredViewers = Number(url.searchParams.get('viewers'))
+        viewersByClient.set(res, Number.isFinite(declaredViewers) && declaredViewers >= 0 ? declaredViewers : 1)
         let closed = false
         let blocked = false
         let queuedBytes = 0
@@ -27,6 +32,8 @@ export function createEventStream(source, logBufferSize) {
             if (closed) return
             closed = true
             clients--
+            viewersByClient.delete(res)
+            viewersByClient.delete(res)
             clearTimeout(drainTimer)
             clearInterval(heartbeat)
             source.off('log', onLog)
@@ -137,7 +144,13 @@ export function createEventStream(source, logBufferSize) {
         heartbeat.unref()
     }
 
-    /** 当前连着事件流的面板数：没人看就不必等 3 分钟。 */
+    /** 当前连着事件流的面板数。 */
     handler.clientCount = () => clients
+    /** 面板里实际打开的浏览器页数：0 表示没人在看，不必等满 3 分钟。 */
+    handler.viewerCount = () => {
+        let total = 0
+        for (const n of viewersByClient.values()) total += n
+        return total
+    }
     return handler
 }
