@@ -201,7 +201,13 @@ const ConfigSchema = z.strictObject({
         .strictObject({
             blockMedia: z.boolean().default(defaultConfig.experimental.blockMedia),
             edgeBrowsing: z.boolean().default(defaultConfig.experimental.edgeBrowsing),
-            browserSearchApiReport: z.boolean().default(defaultConfig.experimental.browserSearchApiReport)
+            browserSearchApiReport: z.boolean().default(defaultConfig.experimental.browserSearchApiReport),
+            promptInputAccounts: z
+                .array(z.string())
+                .default(defaultConfig.experimental.promptInputAccounts),
+            promptWaitMode: z
+                .enum(['always', 'panel-offline-fast-fail'])
+                .default(defaultConfig.experimental.promptWaitMode)
         })
         .default(defaultConfig.experimental),
     debugLogs: z.boolean(),
