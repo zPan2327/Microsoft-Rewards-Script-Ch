@@ -17,7 +17,8 @@ export function createEventStream(source, logBufferSize) {
     const handler = (req, res, url) => {
         if (clients >= MAX_CLIENTS) return sendJson(res, 503, { error: 'Too many event streams; retry later.' })
         clients++
-        const declaredViewers = Number(url.searchParams.get('viewers'))
+        const rawViewers = url.searchParams.get('viewers')
+        const declaredViewers = rawViewers == null ? 1 : Number(rawViewers)
         viewersByClient.set(res, Number.isFinite(declaredViewers) && declaredViewers >= 0 ? declaredViewers : 1)
         let closed = false
         let blocked = false
