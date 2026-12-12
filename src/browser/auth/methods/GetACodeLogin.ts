@@ -2,7 +2,15 @@ import { ghostClick } from '../../GhostClick'
 import { browserTimeout } from '../../BrowserTiming'
 import type { Page } from 'patchright'
 import type { LoginContext } from '../LoginContext'
-import { canPromptForInput, getErrorMessage, getSubtitleMessage, promptInput, waitForInputResponse } from './LoginUtils'
+import {
+    canPromptForInput,
+    canRequestPanelCode,
+    getErrorMessage,
+    getSubtitleMessage,
+    promptInput,
+    requestPanelCode,
+    waitForInputResponse
+} from './LoginUtils'
 
 export class CodeLogin {
     private readonly codeInputSelector =
@@ -79,7 +87,8 @@ export class CodeLogin {
         try {
             this.bot.logger.debug(this.bot.isMobile, 'LOGIN-CODE', 'Code login authentication requested')
 
-            if (!canPromptForInput()) {
+            const panelAvailable = canRequestPanelCode()
+            if (!canPromptForInput() && !panelAvailable) {
                 throw new Error('Email-code authentication requires interactive stdin; unavailable in background mode')
             }
 
@@ -91,6 +100,11 @@ export class CodeLogin {
             }
 
             const emailProofInput = await this.findEmailVerificationInput(page)
+
+            if (emailProofInput && !canPromptForInput()) {
+                // 面板目前只收验证码，不收「补全邮箱地址」这一步
+                throw new Error('Email address confirmation requires interactive stdin')
+            }
 
             if (emailProofInput) {
                 const maskedHint = emailMessage?.match(/[A-Za-z0-9._*+-]+@[A-Za-z0-9.*-]+\.[A-Za-z]{2,}/)?.[0]
@@ -165,11 +179,29 @@ export class CodeLogin {
             }
 
             for (let attempt = 1; attempt <= this.maxManualAttempts; attempt++) {
-                const code = await promptInput({
-                    question: `Enter the 6-digit code (waiting ${this.maxManualSeconds}s): `,
-                    timeoutSeconds: this.maxManualSeconds,
-                    validate: code => /^\d{6}$/.test(code)
-                })
+                const panelResult = panelAvailable ? await requestPanelCode({ kind: 'email' }) : null
+                if (panelResult && panelResult.status !== 'submitted') {
+                    this.bot.logger.warn(
+                        this.bot.isMobile,
+                        'LOGIN-CODE',
+                        `邮箱验证码未获取：${
+                            panelResult.status === 'cancelled'
+                                ? '面板已取消输入'
+                                : panelResult.status === 'timeout'
+                                  ? '等待面板输入超时'
+                                  : '面板不可用'
+                        }`
+                    )
+                    throw new Error(`Email code unavailable: ${panelResult.status}`)
+                }
+
+                const code = panelResult?.code
+                    ? panelResult.code
+                    : await promptInput({
+                          question: `Enter the 6-digit code (waiting ${this.maxManualSeconds}s): `,
+                          timeoutSeconds: this.maxManualSeconds,
+                          validate: code => /^\d{6}$/.test(code)
+                      })
 
                 if (!code || !/^\d{6}$/.test(code)) {
                     this.bot.logger.warn(
