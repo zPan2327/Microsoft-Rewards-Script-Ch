@@ -198,3 +198,36 @@ export interface CodeInputProvider {
 | P4 | 安全加固（TLS/限流/遮蔽）+ 测试与文档 | 1.5 天 |
 
 合计约 6.5 人日，其中 P0 结束即可判断方案是否成立。
+
+## 12. 实现状态（分支 `feat/panel-code-input`）
+
+已在分支上落地 P0–P2，P3（面板 UI）在配套仓库同分支。
+
+**已实现**
+
+| 位置 | 内容 |
+| --- | --- |
+| `src/control-api/promptBroker.js` | 内存队列、TTL、一次性 id、3 次尝试、20 次/分钟限流、`clearAll` |
+| `src/control-api/routes/prompts.js` | `GET /prompts`、`POST /prompts/:id`（submit / cancel） |
+| `src/control-api/eventStream.js` | 新增 `prompt`、`prompt-cleared` 事件 |
+| `src/control-api/processManager.js` | 接收 `__promptRequest`、回传 `__promptReply`；运行结束统一取消 |
+| `src/core/RunCoordinator.ts` | 集群三跳转发（worker → 主进程 → 控制接口） |
+| `src/browser/auth/methods/LoginUtils.ts` | `canRequestPanelCode()` / `requestPanelCode()`，只走 `process.send` |
+| `Totp2FALogin.ts` | 无 `totpSecret` 时先问面板，最多 3 次 |
+| `Login.ts` | `OTP_CODE_ENTRY` 分支先尝试面板输入邮箱码，再退回「换登录方式」 |
+
+**开关与参数（环境变量，不进 config.json）**
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PROMPT_INPUT_ENABLED` | 未设置（开启） | 设 `false` 关闭，恢复 ch.10 行为（直接失败） |
+| `API_PROMPT_TIMEOUT` | `180` | 秒；控制接口等待面板回填的上限，范围 15–3600 |
+
+没有 `process.send`（例如直接 `npm start`、TTY 手跑）时一律不可用，行为与之前一致。
+
+**验证**
+
+- `npm test` 43/43，其中 `test/prompt-broker.test.cjs`（6 例）覆盖掩码、一次性、取消/超时、限流；
+  `test/prompt-relay.test.cjs`（2 例）覆盖「请求 → 面板提交 → IPC 回传」与无 broker 的降级。
+- `npm run build`、`check:api`、`lint`、`format:check` 通过。
+- 未做真实账号验证：需要等面板 UI 合并后在账号 1 上实测。

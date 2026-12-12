@@ -32,6 +32,8 @@ export function createEventStream(source, logBufferSize) {
             source.off('log', onLog)
             source.off('status', onStatus)
             source.off('exit', onExit)
+            source.off('prompt', onPrompt)
+            source.off('prompt-cleared', onPromptCleared)
             res.off('drain', flush)
             req.off('aborted', disconnect)
             queue.length = 0
@@ -78,6 +80,10 @@ export function createEventStream(source, logBufferSize) {
         const onStatus = status => send('status', status)
         /** @param {unknown} exit */
         const onExit = exit => send('exit', exit)
+        /** @param {unknown} prompt */
+        const onPrompt = prompt => send('prompt', prompt)
+        /** @param {unknown} payload */
+        const onPromptCleared = payload => send('prompt-cleared', payload)
 
         res.once('close', cleanup)
         res.once('error', disconnect)
@@ -123,6 +129,8 @@ export function createEventStream(source, logBufferSize) {
         source.on('log', onLog)
         source.on('status', onStatus)
         source.on('exit', onExit)
+        source.on('prompt', onPrompt)
+        source.on('prompt-cleared', onPromptCleared)
         heartbeat = setInterval(() => {
             if (!blocked) write(': ping\n\n')
         }, 15000)

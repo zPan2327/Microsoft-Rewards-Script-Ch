@@ -1,0 +1,61 @@
+import { sendJson } from '../http.js'
+
+function readBody(req, limit = 4096) {
+    return new Promise((resolve, reject) => {
+        let size = 0
+        const chunks = []
+        req.on('data', chunk => {
+            size += chunk.length
+            if (size > limit) {
+                reject(Object.assign(new Error('Request body too large'), { code: 'PAYLOAD_TOO_LARGE' }))
+                req.destroy()
+                return
+            }
+            chunks.push(chunk)
+        })
+        req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+        req.on('error', reject)
+    })
+}
+
+/**
+ * 人工输入验证码的两条接口：
+ *   GET  /prompts        当前等待中的请求（不含验证码）
+ *   POST /prompts/:id    提交验证码或取消
+ */
+export function createPromptRoutes(broker) {
+    return async (req, res, url, method) => {
+        const pathname = url.pathname.replace(/\/+$/, '') || '/'
+
+        if (method === 'GET' && pathname === '/prompts') {
+            return sendJson(res, 200, { prompts: broker.list() })
+        }
+
+        if (method === 'POST' && pathname.startsWith('/prompts/')) {
+            const id = decodeURIComponent(pathname.slice('/prompts/'.length))
+            if (!id) return sendJson(res, 400, { error: 'Missing prompt id', code: 'BAD_REQUEST' })
+
+            let body
+            try {
+                body = JSON.parse((await readBody(req)) || '{}')
+            } catch (error) {
+                const code = error?.code === 'PAYLOAD_TOO_LARGE' ? 'PAYLOAD_TOO_LARGE' : 'BAD_JSON'
+                return sendJson(res, code === 'PAYLOAD_TOO_LARGE' ? 413 : 400, {
+                    error: error instanceof Error ? error.message : 'Invalid JSON',
+                    code
+                })
+            }
+
+            const result = broker.submit(id, {
+                action: body.action === 'cancel' ? 'cancel' : 'submit',
+                code: body.code
+            })
+            if (!result.ok) {
+                return sendJson(res, result.status, { error: result.code, code: result.code })
+            }
+            return sendJson(res, 200, { ok: true, attemptsLeft: result.attemptsLeft ?? null })
+        }
+
+        return sendJson(res, 404, { error: 'Unknown prompt route', code: 'NOT_FOUND' })
+    }
+}

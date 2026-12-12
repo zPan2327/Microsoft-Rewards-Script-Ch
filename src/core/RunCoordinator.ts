@@ -134,6 +134,23 @@ export class RunCoordinator {
             }
         }
 
+        // 集群模式下，验证码请求要跨三跳：worker → 主进程 → 控制接口 → 面板。
+        const promptRoutes = new Map<string, Worker>()
+        const relayPromptReply = (message: { __promptReply?: { requestId?: string } }): void => {
+            const reply = message?.__promptReply
+            const requestId = reply?.requestId
+            if (!requestId) return
+            const worker = promptRoutes.get(requestId)
+            if (!worker) return
+            promptRoutes.delete(requestId)
+            try {
+                worker.send?.({ __promptReply: reply })
+            } catch {
+                // worker 已退出，丢弃
+            }
+        }
+        if (typeof process.send === 'function') process.on('message', relayPromptReply)
+
         const exitListener = (worker: Worker, code: number, signal: string): void => {
             void onWorkerExit(worker, code, signal).catch(fail)
         }
@@ -154,19 +171,33 @@ export class RunCoordinator {
             if (worker.process.pid) assigned.set(worker.process.pid, chunk)
             worker.send?.({ chunk, runStartTime })
 
-            worker.on('message', (msg: { __ipcLog?: IpcLog; __stats?: AccountStats[] }) => {
-                if (msg.__stats) {
-                    allAccountStats.push(...msg.__stats)
-                }
+            worker.on(
+                'message',
+                (msg: { __ipcLog?: IpcLog; __stats?: AccountStats[]; __promptRequest?: { requestId?: string } }) => {
+                    if (msg.__stats) {
+                        allAccountStats.push(...msg.__stats)
+                    }
 
-                const log = msg.__ipcLog
-                if (log && typeof log.content === 'string') {
-                    const { webhook } = this.bot.config
-                    const { content, level, color } = log
+                    // 验证码请求：登记 worker，再往控制接口转一跳
+                    const promptRequest = msg.__promptRequest
+                    if (promptRequest?.requestId && typeof process.send === 'function') {
+                        promptRoutes.set(promptRequest.requestId, worker)
+                        try {
+                            process.send({ __promptRequest: promptRequest })
+                        } catch {
+                            promptRoutes.delete(promptRequest.requestId)
+                        }
+                    }
 
-                    void sendNotifications(webhook, content, level, color)
+                    const log = msg.__ipcLog
+                    if (log && typeof log.content === 'string') {
+                        const { webhook } = this.bot.config
+                        const { content, level, color } = log
+
+                        void sendNotifications(webhook, content, level, color)
+                    }
                 }
-            })
+            )
         }
 
         await completion

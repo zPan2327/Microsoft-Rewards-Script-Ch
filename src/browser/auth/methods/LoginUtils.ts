@@ -1,11 +1,105 @@
 import type { Page } from 'patchright'
 import readline from 'node:readline'
+import { randomUUID } from 'node:crypto'
 
 export interface PromptOptions {
     question: string
     timeoutSeconds?: number
     validate?: (input: string) => boolean
     transform?: (input: string) => string
+}
+
+export type PanelCodeKind = 'totp' | 'email'
+
+export type PanelCodeResult = {
+    status: 'submitted' | 'cancelled' | 'timeout' | 'unavailable'
+    code?: string
+}
+
+type PendingPanelRequest = {
+    resolve: (result: PanelCodeResult) => void
+    timer: NodeJS.Timeout
+}
+
+const pendingPanelRequests = new Map<string, PendingPanelRequest>()
+let panelListenerAttached = false
+
+/**
+ * 面板输入只在被控制接口拉起时可用（process.send 存在），
+ * 并且允许用 PROMPT_INPUT_ENABLED=false 关掉，退回原来的失败行为。
+ */
+export function canRequestPanelCode(): boolean {
+    if (process.env.PROMPT_INPUT_ENABLED === 'false') return false
+    return typeof process.send === 'function' && process.connected !== false
+}
+
+function settleAllPending(result: PanelCodeResult): void {
+    for (const [id, pending] of pendingPanelRequests) {
+        clearTimeout(pending.timer)
+        pendingPanelRequests.delete(id)
+        pending.resolve(result)
+    }
+}
+
+function attachPanelListener(): void {
+    if (panelListenerAttached) return
+    panelListenerAttached = true
+
+    process.on('message', (message: { __promptReply?: { requestId?: string; status?: string; code?: string } }) => {
+        const reply = message?.__promptReply
+        if (!reply?.requestId) return
+        const pending = pendingPanelRequests.get(reply.requestId)
+        if (!pending) return
+        clearTimeout(pending.timer)
+        pendingPanelRequests.delete(reply.requestId)
+        const status =
+            reply.status === 'submitted' && reply.code ? 'submitted' : (reply.status as PanelCodeResult['status'])
+        pending.resolve({
+            status: status === 'cancelled' || status === 'timeout' || status === 'submitted' ? status : 'unavailable',
+            code: reply.code
+        })
+    })
+
+    process.once('disconnect', () => settleAllPending({ status: 'unavailable' }))
+}
+
+/**
+ * 向面板要一串验证码。超时或面板未响应时返回明确状态，调用方据此决定失败原因。
+ */
+export function requestPanelCode(options: {
+    kind: PanelCodeKind
+    account?: string
+    timeoutSeconds?: number
+}): Promise<PanelCodeResult> {
+    if (!canRequestPanelCode()) return Promise.resolve({ status: 'unavailable' })
+    attachPanelListener()
+
+    const timeoutSeconds = Math.max(15, options.timeoutSeconds ?? 180)
+    const requestId = randomUUID()
+
+    return new Promise(resolve => {
+        const timer = setTimeout(() => {
+            pendingPanelRequests.delete(requestId)
+            resolve({ status: 'timeout' })
+        }, timeoutSeconds * 1000)
+        timer.unref?.()
+
+        pendingPanelRequests.set(requestId, { resolve, timer })
+        try {
+            process.send?.({
+                __promptRequest: {
+                    requestId,
+                    kind: options.kind,
+                    account: options.account,
+                    timeoutMs: timeoutSeconds * 1000
+                }
+            })
+        } catch {
+            clearTimeout(timer)
+            pendingPanelRequests.delete(requestId)
+            resolve({ status: 'unavailable' })
+        }
+    })
 }
 
 export function canPromptForInput(): boolean {

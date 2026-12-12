@@ -10,6 +10,8 @@ import { createMonitoringRoutes } from './routes/monitoring.js'
 import { createSettingsRoutes } from './routes/settings.js'
 import { createSessionRoutes } from './routes/sessions.js'
 import { createDiagnosticRoutes } from './routes/diagnostics.js'
+import { createPromptRoutes } from './routes/prompts.js'
+import { createPromptBroker } from './promptBroker.js'
 import { createRunRoutes } from './routes/run.js'
 import { sendJson, sendRequestError, containsControlCharacters } from './http.js'
 import { createEventStream } from './eventStream.js'
@@ -131,6 +133,14 @@ const pm = new ProcessManager({
     version: pkgVersion
 })
 
+// 人工输入验证码：运行进程 → 本进程 → 面板 → 回填
+const promptTimeoutMs =
+    integerSetting('API_PROMPT_TIMEOUT', envStr('API_PROMPT_TIMEOUT'), 180, { min: 15, max: 3600 }) * 1000
+const prompts = createPromptBroker({ timeoutMs: promptTimeoutMs, maxAttempts: 3 })
+pm.attachPromptBroker(prompts)
+prompts.on('prompt', prompt => pm.emit('prompt', prompt))
+prompts.on('prompt-cleared', payload => pm.emit('prompt-cleared', payload))
+
 const startedAt = Date.now()
 
 if (containsControlCharacters(HOST) || containsControlCharacters(CORS_ORIGIN)) {
@@ -168,11 +178,13 @@ const settings = createSettingsRoutes({
 })
 const sessions = createSessionRoutes({ projectRoot, pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES })
 const diagnostics = createDiagnosticRoutes(DIAG_DIR)
+const promptRoutes = createPromptRoutes(prompts)
 const runs = createRunRoutes({ pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES, shutdown })
 const routes = [
     { path: /^\/(?:config(?:\/(?:diff|sync))?|schedule)$/, handle: settings },
     { path: /^\/sessions(?:\/.*)?$/, handle: sessions },
     { path: /^\/diagnostics(?:\/.*)?$/, handle: diagnostics },
+    { path: /^\/prompts(?:\/.*)?$/, handle: promptRoutes },
     { path: /^\/(?:start|stop|restart|shutdown)$/, handle: runs }
 ]
 

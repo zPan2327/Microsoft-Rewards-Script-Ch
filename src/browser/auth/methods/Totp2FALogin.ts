@@ -3,7 +3,15 @@ import { browserTimeout } from '../../BrowserTiming'
 import type { Page } from 'patchright'
 import * as OTPAuth from 'otpauth'
 import type { LoginContext } from '../LoginContext'
-import { canPromptForInput, getErrorMessage, getSubtitleMessage, promptInput, waitForInputResponse } from './LoginUtils'
+import {
+    canPromptForInput,
+    canRequestPanelCode,
+    getErrorMessage,
+    getSubtitleMessage,
+    promptInput,
+    requestPanelCode,
+    waitForInputResponse
+} from './LoginUtils'
 
 export class TotpLogin {
     // 验证器代码页有三种形态：旧版 OneTimeCodeViewForm、新版 data-testid="codeEntry"、
@@ -110,6 +118,57 @@ export class TotpLogin {
 
                 this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', '验证器代码验证通过')
                 return
+            }
+
+            // 没配 totpSecret：先问面板要（浏览器里填），退而求其次才用 stdin。
+            if (canRequestPanelCode()) {
+                for (let attempt = 1; attempt <= this.maxManualAttempts; attempt++) {
+                    this.bot.logger.info(
+                        this.bot.isMobile,
+                        'LOGIN-TOTP',
+                        `未配置验证器密钥，等待面板输入（第 ${attempt}/${this.maxManualAttempts} 次）`
+                    )
+                    const result = await requestPanelCode({ kind: 'totp' })
+
+                    if (result.status !== 'submitted' || !result.code) {
+                        const reason =
+                            result.status === 'cancelled'
+                                ? '面板已取消输入'
+                                : result.status === 'timeout'
+                                  ? '等待面板输入超时'
+                                  : '面板不可用'
+                        this.bot.logger.warn(this.bot.isMobile, 'LOGIN-TOTP', `验证器代码未获取：${reason}`)
+                        throw new Error(`TOTP code unavailable: ${result.status}`)
+                    }
+
+                    const filled = await this.fillCode(page, result.code)
+                    if (!filled) {
+                        this.bot.logger.error(
+                            this.bot.isMobile,
+                            'LOGIN-TOTP',
+                            `无法填入验证器代码（第 ${attempt}/${this.maxManualAttempts} 次）`
+                        )
+                        if (attempt === this.maxManualAttempts) throw new Error('TOTP input field not found')
+                        continue
+                    }
+
+                    const errorMessage = await this.submitCode(page)
+                    if (errorMessage) {
+                        this.bot.logger.warn(
+                            this.bot.isMobile,
+                            'LOGIN-TOTP',
+                            `验证器代码被拒绝：${errorMessage}（第 ${attempt}/${this.maxManualAttempts} 次）`
+                        )
+                        if (attempt === this.maxManualAttempts) {
+                            throw new Error(`Maximum attempts reached: ${errorMessage}`)
+                        }
+                        continue
+                    }
+
+                    this.bot.logger.debug(this.bot.isMobile, 'LOGIN-TOTP', '验证器代码验证通过')
+                    return
+                }
+                throw new Error('TOTP input failed after panel attempts')
             }
 
             if (!canPromptForInput()) {

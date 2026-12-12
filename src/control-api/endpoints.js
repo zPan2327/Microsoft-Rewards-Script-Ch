@@ -21,6 +21,8 @@ export const API_ENDPOINTS = [
     'GET /sessions',
     'POST /sessions/regenerate',
     'DELETE /sessions/:email',
+    'GET /prompts',
+    'POST /prompts/:id',
     'GET /diagnostics',
     'GET /diagnostics/:name/:file',
     'POST /start',

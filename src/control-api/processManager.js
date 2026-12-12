@@ -74,6 +74,7 @@ export class ProcessManager extends EventEmitter {
         this._decoders = { stdout: new StringDecoder('utf8'), stderr: new StringDecoder('utf8') }
         this._killTimer = null
         this._finalized = false
+        this.promptBroker = null
         this._restarting = false
         this._shuttingDown = false
     }
@@ -189,6 +190,13 @@ export class ProcessManager extends EventEmitter {
             if (this.state === 'starting') this.state = 'running'
             this._controllerLog('info', `Run started (pid ${this.pid}).`)
             this._emitStatus('running')
+        })
+
+        child.on('message', message => {
+            if (!isCurrent()) return
+            const request = message && typeof message === 'object' ? /** @type {any} */ (message).__promptRequest : null
+            if (!request || typeof request !== 'object') return
+            this._handlePromptRequest(child, request)
         })
 
         child.once('error', error => {
@@ -562,6 +570,38 @@ export class ProcessManager extends EventEmitter {
         }
     }
 
+    /** @param {ReturnType<import('./promptBroker.js').createPromptBroker>} broker */
+    attachPromptBroker(broker) {
+        this.promptBroker = broker
+    }
+
+    /**
+     * 运行进程要一串验证码：交给 broker 排队等面板，拿到后沿原 IPC 回传。
+     * 验证码只在内存里走这一趟，不落盘、不进日志。
+     */
+    _handlePromptRequest(child, request) {
+        const requestId = String(request.requestId ?? '')
+        const reply = payload => {
+            if (!child || this.child !== child || !child.connected) return
+            try {
+                child.send({ __promptReply: { requestId, ...payload } })
+            } catch {
+                // 子进程已退出，丢弃即可
+            }
+        }
+        if (!this.promptBroker || !requestId) return reply({ status: 'unavailable' })
+
+        this.promptBroker
+            .request({
+                kind: request.kind,
+                account: request.account,
+                platform: request.platform,
+                timeout: request.timeoutMs
+            })
+            .then(result => reply(result))
+            .catch(() => reply({ status: 'unavailable' }))
+    }
+
     /** @param {number | null} code @param {NodeJS.Signals | null} signal @param {string | null} errorMessage */
     _finalize(code, signal, errorMessage = null) {
         if (this._finalized) return
@@ -666,6 +706,7 @@ export class ProcessManager extends EventEmitter {
         })
         if (this.history.length > this.historySize) this.history.pop()
 
+        this.promptBroker?.clearAll('cancelled')
         this.child = null
         this.pid = null
         this.state = 'idle'

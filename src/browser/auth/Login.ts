@@ -14,7 +14,13 @@ import { PasswordlessLogin } from './methods/PasswordlessLogin'
 import { TotpLogin } from './methods/Totp2FALogin'
 import { CodeLogin } from './methods/GetACodeLogin'
 import { RecoveryLogin } from './methods/RecoveryEmailLogin'
-import { canPromptForInput } from './methods/LoginUtils'
+import {
+    canPromptForInput,
+    canRequestPanelCode,
+    getErrorMessage,
+    requestPanelCode,
+    waitForInputResponse
+} from './methods/LoginUtils'
 
 import type { Account } from '../../core/Account'
 
@@ -57,6 +63,51 @@ export class Login {
         this.totp2FALogin = new TotpLogin(this.bot)
         this.codeLogin = new CodeLogin(this.bot)
         this.recoveryLogin = new RecoveryLogin(this.bot)
+    }
+
+    /**
+     * 面板输入邮箱验证码：识别当前页面的 otc 输入框 → 等本人填码 → 填入并提交。
+     * skip 表示这页不是验证码页（交给调用方继续原流程），fail 表示本轮应直接失败。
+     */
+    private async tryPanelEmailCode(page: Page, account?: Account): Promise<'ok' | 'fail' | 'skip'> {
+        const codeInputSelector =
+            '[data-testid="codeEntry"] input, input[data-testid="codeEntry"], input#otc-confirmation-input, input[name="otc"]'
+        const input = page.locator(`:is(${codeInputSelector}):visible`).first()
+        if (!(await input.isVisible().catch(() => false))) return 'skip'
+
+        const result = await requestPanelCode({ kind: 'email', account: account?.email })
+        if (result.status !== 'submitted' || !result.code) {
+            const reason =
+                result.status === 'cancelled'
+                    ? '面板已取消输入'
+                    : result.status === 'timeout'
+                      ? '等待面板输入超时'
+                      : '面板不可用'
+            this.bot.logger.warn(this.bot.isMobile, 'LOGIN', `邮箱验证码未获取：${reason}`)
+            return 'fail'
+        }
+
+        try {
+            const timeout = browserTimeout(this.bot)
+            await ghostClick(page, input, timeout, this.bot.signal)
+            await input.fill(result.code, { timeout })
+            await input.press('Enter', { timeout: 2000 }).catch(() => undefined)
+            await waitForInputResponse(page, codeInputSelector, Math.min(timeout, 15000))
+            const error = await getErrorMessage(page)
+            if (error) {
+                this.bot.logger.warn(this.bot.isMobile, 'LOGIN', `邮箱验证码被拒绝：${error}`)
+                return 'fail'
+            }
+            this.bot.logger.info(this.bot.isMobile, 'LOGIN', '已通过面板输入邮箱验证码')
+            return 'ok'
+        } catch (error) {
+            this.bot.logger.warn(
+                this.bot.isMobile,
+                'LOGIN',
+                `提交面板验证码失败：${error instanceof Error ? error.message : String(error)}`
+            )
+            return 'fail'
+        }
     }
 
     async login(page: Page, account: Account, sessionOnly = false) {
@@ -787,6 +838,13 @@ export class Login {
                     )
                     await this.totp2FALogin.handle(page, account.totpSecret)
                     return true
+                }
+
+                // 邮箱/短信验证码：能连面板就先让本人填，填不了再退回「换登录方式」的老路。
+                if (canRequestPanelCode()) {
+                    const panelResult = await this.tryPanelEmailCode(page, account)
+                    if (panelResult === 'ok') return true
+                    if (panelResult === 'fail') return false
                 }
 
                 this.bot.logger.debug(
