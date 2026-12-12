@@ -83,3 +83,12 @@ test('一分钟内超过 20 次提交会被限流', async () => {
     assert.ok(limited, '第 21 次提交应被限流')
     assert.equal(limited.status, 429)
 })
+
+test('没有面板在线时只等宽限期，然后按 timeout 结束', async () => {
+    const b = await broker({ timeoutMs: 5000, minTimeoutMs: 10, noAudienceGraceMs: 20 })
+    b.setAudience(() => false)
+    const pending = b.request({ kind: 'totp', account: 'a@b.com' })
+    const started = Date.now()
+    assert.deepEqual(await pending, { status: 'timeout' })
+    assert.ok(Date.now() - started < 1000, '应很快结束，而不是等满 5 秒')
+})

@@ -11,7 +11,7 @@ const DRAIN_TIMEOUT_MS = 60000
 export function createEventStream(source, logBufferSize) {
     let clients = 0
     /** @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res @param {URL} url */
-    return (req, res, url) => {
+    const handler = (req, res, url) => {
         if (clients >= MAX_CLIENTS) return sendJson(res, 503, { error: 'Too many event streams; retry later.' })
         clients++
         let closed = false
@@ -136,4 +136,8 @@ export function createEventStream(source, logBufferSize) {
         }, 15000)
         heartbeat.unref()
     }
+
+    /** 当前连着事件流的面板数：没人看就不必等 3 分钟。 */
+    handler.clientCount = () => clients
+    return handler
 }

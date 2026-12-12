@@ -5,6 +5,12 @@
 关联：[#1](https://github.com/zPan2327/Microsoft-Rewards-Script-Ch/issues/1)（账号 1 被微软强制邮箱验证码）
 配套：[rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n) 同名分支的 `docs/design/panel-code-input-ui.md`
 
+> **定位（先读这条）**：这是**备用通道**，不是主流程。脚本的本分是全自动运行：
+> 配了 `totpSecret` 就自己算码，走到任何一步都不该等人。只有当微软把自动通道全部堵死
+> （要邮箱/短信码，或验证器通道被风控掐断）时，才轮到面板弹窗。因此：
+> ① 有密钥时永远先自动算码，被拒才退面板；② 没有面板在线时 10 秒内快速失败，
+> 无人值守不会因为弹窗白等 3 分钟。
+
 ## 1. 要解决什么
 
 账号在登录时被微软强制要求「邮箱/短信验证码」或「验证器代码」，而脚本读不到邮件、账号也没配 `totpSecret`。
@@ -213,14 +219,15 @@ export interface CodeInputProvider {
 | `src/control-api/processManager.js` | 接收 `__promptRequest`、回传 `__promptReply`；运行结束统一取消 |
 | `src/core/RunCoordinator.ts` | 集群三跳转发（worker → 主进程 → 控制接口） |
 | `src/browser/auth/methods/LoginUtils.ts` | `canRequestPanelCode()` / `requestPanelCode()`，只走 `process.send` |
-| `Totp2FALogin.ts` | 无 `totpSecret` 时先问面板，最多 3 次 |
-| `Login.ts` | `OTP_CODE_ENTRY` 分支先尝试面板输入邮箱码，再退回「换登录方式」 |
+| `Totp2FALogin.ts` | **有 `totpSecret` 时仍自动算码**；只有没密钥才问面板，最多 3 次 |
+| `Login.ts` | `OTP_CODE_ENTRY`：先自动算 TOTP（若配了密钥），被拒才面板输邮箱码，再退回「换登录方式」 |
 
 **开关与参数（环境变量，不进 config.json）**
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `PROMPT_INPUT_ENABLED` | 未设置（开启） | 设 `false` 关闭，恢复 ch.10 行为（直接失败） |
+| 面板在线数 | — | 没有面板连着 `/events` 时，只等 10 秒（`noAudienceGraceMs`）就判超时 |
 | `API_PROMPT_TIMEOUT` | `180` | 秒；控制接口等待面板回填的上限，范围 15–3600 |
 
 没有 `process.send`（例如直接 `npm start`、TTY 手跑）时一律不可用，行为与之前一致。

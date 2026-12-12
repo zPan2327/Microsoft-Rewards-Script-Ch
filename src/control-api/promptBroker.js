@@ -15,6 +15,7 @@ import { randomBytes } from 'node:crypto'
  */
 
 const DEFAULT_TIMEOUT_MS = 180_000
+const NO_AUDIENCE_GRACE_MS = 10_000
 const MAX_ATTEMPTS = 3
 const RATE_WINDOW_MS = 60_000
 const RATE_MAX = 20
@@ -45,11 +46,14 @@ function publicView(entry) {
 export function createPromptBroker({
     timeoutMs = DEFAULT_TIMEOUT_MS,
     maxAttempts = MAX_ATTEMPTS,
-    minTimeoutMs = 15_000
+    minTimeoutMs = 15_000,
+    noAudienceGraceMs = NO_AUDIENCE_GRACE_MS
 } = {}) {
     const pending = new Map()
     const emitter = new EventEmitter()
     let submissions = []
+    // 没有面板在线时只等 10s：无人值守时不白等 3 分钟，尽快失败继续跑下一个账号
+    let audience = () => true
 
     function settle(entry, status, code) {
         if (entry.settled) return
@@ -83,6 +87,10 @@ export function createPromptBroker({
 
         const id = `p_${randomBytes(8).toString('hex')}`
         const now = Date.now()
+        const hasAudience = audience()
+        const effectiveTimeout = hasAudience
+            ? Number(timeout) || timeoutMs
+            : Math.min(noAudienceGraceMs, Number(timeout) || timeoutMs)
         return new Promise(resolve => {
             const entry = {
                 id,
@@ -90,7 +98,7 @@ export function createPromptBroker({
                 account: maskEmail(account),
                 platform,
                 createdAt: now,
-                expiresAt: now + Math.max(minTimeoutMs, Number(timeout) || timeoutMs),
+                expiresAt: now + Math.max(hasAudience ? minTimeoutMs : 1, effectiveTimeout),
                 attempts: 0,
                 maxAttempts,
                 settled: false,
@@ -131,6 +139,11 @@ export function createPromptBroker({
         for (const entry of [...pending.values()]) settle(entry, status)
     }
 
+    /** 面板在线数变化时由控制接口注入；没人看就别等满 3 分钟。 @param {() => boolean} fn */
+    function setAudience(fn) {
+        if (typeof fn === 'function') audience = fn
+    }
+
     function list() {
         return [...pending.values()].map(publicView)
     }
@@ -139,6 +152,7 @@ export function createPromptBroker({
         request,
         submit,
         clearAll,
+        setAudience,
         list,
         on: (event, fn) => emitter.on(event, fn),
         off: (event, fn) => emitter.off(event, fn)

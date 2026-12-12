@@ -836,8 +836,24 @@ export class Login {
                         'LOGIN',
                         'Code entry page exposes an otc input and the account has a TOTP secret; entering TOTP'
                     )
-                    await this.totp2FALogin.handle(page, account.totpSecret)
-                    return true
+                    // 有密钥时永远先自动算码（自动化优先）；只有在微软拒绝这串码时，
+                    // 才说明它要的是邮箱/短信验证码，这时再退到面板让人填。
+                    try {
+                        await this.totp2FALogin.handle(page, account.totpSecret)
+                        return true
+                    } catch (error) {
+                        this.bot.logger.warn(
+                            this.bot.isMobile,
+                            'LOGIN',
+                            `自动验证器代码未被接受，尝试面板输入邮箱验证码：${
+                                error instanceof Error ? error.message : String(error)
+                            }`
+                        )
+                        if (!canRequestPanelCode()) return false
+                        const fallback = await this.tryPanelEmailCode(page, account)
+                        if (fallback === 'ok') return true
+                        if (fallback === 'fail') return false
+                    }
                 }
 
                 // 邮箱/短信验证码：能连面板就先让本人填，填不了再退回「换登录方式」的老路。
