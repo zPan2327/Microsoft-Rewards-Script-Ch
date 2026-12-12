@@ -160,7 +160,6 @@ pm.on('log', entry => {
 
 const handleEventStream = createEventStream(pm, LOG_BUFFER)
 prompts.setAudience(() => handleEventStream.viewerCount() > 0)
-prompts.setAudience(() => handleEventStream.clientCount() > 0)
 const authorize = createAccessControl({ token: TOKEN, corsOrigin: CORS_ORIGIN })
 const monitoring = createMonitoringRoutes({
     projectRoot,
