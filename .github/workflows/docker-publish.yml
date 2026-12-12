@@ -63,8 +63,8 @@ jobs:
                   tags: |
                       type=raw,value=${{ steps.version.outputs.value }}
                       type=semver,pattern={{version}},value=${{ steps.version.outputs.value }},enable=${{ github.event_name != 'workflow_dispatch' }}
-                      type=raw,value=latest,enable=${{ github.event_name != 'workflow_dispatch' }}
-                      type=raw,value=v5-china,enable=${{ github.event_name != 'workflow_dispatch' }}
+                      type=raw,value=latest,enable=${{ github.event_name != 'workflow_dispatch' && !contains(github.ref_name, '-') }}
+                      type=raw,value=v5-china,enable=${{ github.event_name != 'workflow_dispatch' && !contains(github.ref_name, '-') }}
                   labels: |
                       org.opencontainers.image.title=Microsoft Rewards Script (zh-CN)
                       org.opencontainers.image.description=基于上游 v5.0.0 的中文本地化版：中国热搜查询源、微信推送、中文运行摘要
