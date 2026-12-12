@@ -23,9 +23,32 @@ function readBody(req, limit = 4096) {
  *   GET  /prompts        当前等待中的请求（不含验证码）
  *   POST /prompts/:id    提交验证码或取消
  */
-export function createPromptRoutes(broker) {
+export function createPromptRoutes(broker, { allowSimulation = false } = {}) {
     return async (req, res, url, method) => {
         const pathname = url.pathname.replace(/\/+$/, '') || '/'
+
+        if (method === 'POST' && pathname === '/prompts/simulate') {
+            if (!allowSimulation) return sendJson(res, 404, { error: 'Simulation disabled', code: 'DISABLED' })
+
+            let body = {}
+            try {
+                body = JSON.parse((await readBody(req)) || '{}')
+            } catch {
+                return sendJson(res, 400, { error: 'Invalid JSON', code: 'BAD_JSON' })
+            }
+
+            const kind = body.kind === 'email' ? 'email' : 'totp'
+            const account = String(body.account ?? 'demo@example.com')
+            const timeoutSeconds = Math.max(15, Math.min(3600, Number(body.timeoutSeconds) || 180))
+
+            const result = await broker.request({ kind, account, timeout: timeoutSeconds * 1000 })
+            return sendJson(res, 200, {
+                status: result.status,
+                code: result.code ?? null,
+                kind,
+                account
+            })
+        }
 
         if (method === 'GET' && pathname === '/prompts') {
             return sendJson(res, 200, { prompts: broker.list() })

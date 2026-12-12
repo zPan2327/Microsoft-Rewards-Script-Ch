@@ -115,6 +115,8 @@ const REVEAL_ENABLED = envBool('API_ALLOW_CONFIG_REVEAL', false)
 const DEBUG_LOGS = envBool('CONFIG_DEBUG_LOGS', loadConfigSafe(projectRoot)?.data?.debugLogs === true)
 const ALLOW_CONFIG_WRITE = envBool('API_ALLOW_CONFIG_WRITE', false)
 const ALLOW_SCHEDULE_WRITE = envBool('API_ALLOW_SCHEDULE_WRITE', false)
+// 仅用于实测弹窗链路：开启后可以在没有真实账号卡住时手动制造一次等待
+const ALLOW_PROMPT_SIMULATION = envBool('API_ALLOW_PROMPT_SIMULATION', false)
 
 const RUN_HISTORY = integerSetting('API_RUN_HISTORY', envStr('API_RUN_HISTORY'), 20)
 const DIAG_DIR = envStr('API_DIAGNOSTICS_DIR') ?? path.join(projectRoot, 'diagnostics')
@@ -180,7 +182,7 @@ const settings = createSettingsRoutes({
 })
 const sessions = createSessionRoutes({ projectRoot, pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES })
 const diagnostics = createDiagnosticRoutes(DIAG_DIR)
-const promptRoutes = createPromptRoutes(prompts)
+const promptRoutes = createPromptRoutes(prompts, { allowSimulation: ALLOW_PROMPT_SIMULATION })
 const runs = createRunRoutes({ pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES, shutdown })
 const routes = [
     { path: /^\/(?:config(?:\/(?:diff|sync))?|schedule)$/, handle: settings },
