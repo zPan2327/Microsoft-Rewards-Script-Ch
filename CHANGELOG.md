@@ -5,6 +5,54 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.10-beta.7] - 2026-12-13
+
+主题：**验证码人工兜底（TOTP / 邮箱）**。定位是备用通道：配了 `totpSecret` 的账号照常自动算码，
+只有微软把自动通道堵死（验证器码被拒、只给邮箱/短信码）时才弹窗，由人在面板里填一次。
+
+配套仪表盘 `v2.2.0-i18n.12-beta.7`，两边必须同时升级，旧面板没有弹窗、旧脚本也不会发请求。
+
+### 新增
+
+- **验证码请求中转**（`src/control-api/promptBroker.js`、`routes/prompts.js`）
+  运行进程通过 IPC 发 `__promptRequest`，控制接口排队并推 SSE `prompt`；面板 POST `/prompts/:id`
+  回填后按原路返回。集群模式下走 worker → 主进程 → 控制接口 三跳转发。
+  验证码只在内存里停留一次：提交即出队，不落盘、不进日志、不进 SQLite；面板上账号打码显示。
+- **登录侧接入**（`LoginUtils.ts`、`Totp2FALogin.ts`、`Login.ts`、`GetACodeLogin.ts`）
+  TOTP 没配密钥时问面板；OTP 页与「选择登录方式 → 邮件验证码」两条路径也接了面板。
+  有 `totpSecret` 时仍然先自动算码，被拒后才发现「它要的是邮箱码」，再退面板。
+- **两个实验性开关**（配置页 → 实验性功能）
+  `experimental.promptWaitMode`：`always` 不管有没有人在看都等满超时；
+  `panel-offline-fast-fail`（默认）没有浏览器看面板时 10 秒失败。
+  `experimental.promptInputAccounts`：按邮箱白名单，只有名单内账号允许弹窗，空数组表示全部允许。
+  同样支持 `CONFIG_EXPERIMENTAL_PROMPT_WAIT_MODE` / `CONFIG_EXPERIMENTAL_PROMPT_INPUT_ACCOUNTS`。
+
+### 修复
+
+- 校验器 `strictObject` 未收录上述两个键，写配置会被当未知键丢掉。
+- 在线判定原来只看「有没有 SSE 连接」；面板容器一直连着，快速失败永不触发。
+  现在面板每次连 `/events` 带 `?viewers=N`（打开的浏览器页数），0 才算没人在看。
+- 直连 `/events` 不带 `viewers` 时按 1 计，避免脚本 / curl 被误判为无人。
+
+### 验证
+
+- `npm test` 49/49：新增 broker 的等待模式、一次性、限流用例，白名单与等待模式判断，IPC 回传链路。
+- 本机 Docker 双容器实测：面板停掉时 10.0 秒判超时；面板开着且有页面时等满设定值。
+- 未做真实账号登录实测；`always` 模式的线上表现也未实测（调试接口不传等待模式）。
+
+### 升级
+
+```yaml
+services:
+  microsoft-rewards-script-v5:
+    image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.10-beta.7
+  rewards-dashboard:
+    image: ghcr.io/zpan2327/rewards-dashboard-i18n:v2.2.0-i18n.12-beta.7
+```
+
+`docker compose pull && docker compose up -d`，数据卷不动。不需要这套兜底时可用
+`PROMPT_INPUT_ENABLED=false` 整体关掉，行为回到 ch.10。
+
 ## [5.0.0-ch.10] - 2026-12-10
 
 主题：**验证器（TOTP）代码页提交链路修复 + 日志中文化**。
