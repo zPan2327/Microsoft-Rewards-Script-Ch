@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto'
  */
 
 /**
- * @typedef {{ kind: 'totp' | 'email', account?: string, platform?: string, timeout?: number }} PromptRequest
+ * @typedef {{ kind: 'totp' | 'email', account?: string, platform?: string, timeout?: number, waitMode?: 'always' | 'panel-offline-fast-fail' }} PromptRequest
  * @typedef {{ action?: 'submit' | 'cancel', code?: string }} PromptSubmission
  * @typedef {{ status: 'submitted' | 'cancelled' | 'timeout' | 'unavailable', code?: string }} PromptResult
  */
@@ -79,7 +79,8 @@ export function createPromptBroker({
             kind,
             account,
             platform = 'desktop',
-            timeout = timeoutMs
+            timeout = timeoutMs,
+            waitMode = 'panel-offline-fast-fail'
         } = /** @type {PromptRequest} */ (options || {})
         if (kind !== 'totp' && kind !== 'email') {
             return Promise.resolve({ status: 'unavailable' })
@@ -87,7 +88,8 @@ export function createPromptBroker({
 
         const id = `p_${randomBytes(8).toString('hex')}`
         const now = Date.now()
-        const hasAudience = audience()
+        // always：用户要求「不管面板是否在线都等满超时」，跳过在线判断
+        const hasAudience = waitMode === 'always' ? true : audience()
         const effectiveTimeout = hasAudience
             ? Number(timeout) || timeoutMs
             : Math.min(noAudienceGraceMs, Number(timeout) || timeoutMs)

@@ -30,7 +30,7 @@ export function createPromptRoutes(broker, { allowSimulation = false } = {}) {
         if (method === 'POST' && pathname === '/prompts/simulate') {
             if (!allowSimulation) return sendJson(res, 404, { error: 'Simulation disabled', code: 'DISABLED' })
 
-            let body = {}
+            let body
             try {
                 body = JSON.parse((await readBody(req)) || '{}')
             } catch {

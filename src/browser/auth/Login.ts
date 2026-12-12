@@ -16,7 +16,8 @@ import { CodeLogin } from './methods/GetACodeLogin'
 import { RecoveryLogin } from './methods/RecoveryEmailLogin'
 import {
     canPromptForInput,
-    canRequestPanelCode,
+    panelPromptAllowed,
+    panelWaitMode,
     getErrorMessage,
     requestPanelCode,
     waitForInputResponse
@@ -75,7 +76,11 @@ export class Login {
         const input = page.locator(`:is(${codeInputSelector}):visible`).first()
         if (!(await input.isVisible().catch(() => false))) return 'skip'
 
-        const result = await requestPanelCode({ kind: 'email', account: account?.email })
+        const result = await requestPanelCode({
+            kind: 'email',
+            account: account?.email,
+            waitMode: panelWaitMode(this.bot.config)
+        })
         if (result.status !== 'submitted' || !result.code) {
             const reason =
                 result.status === 'cancelled'
@@ -637,7 +642,7 @@ export class Login {
                     }
 
                     await this.waitForIdle(page, 'after email method selection')
-                    await this.codeLogin.handle(page)
+                    await this.codeLogin.handle(page, account?.email)
                     return true
                 }
 
@@ -676,7 +681,7 @@ export class Login {
                     }
 
                     this.bot.logger.debug(this.bot.isMobile, 'LOGIN', 'Email verification input detected')
-                    await this.codeLogin.handle(page)
+                    await this.codeLogin.handle(page, account?.email)
                     return true
                 }
 
@@ -742,7 +747,7 @@ export class Login {
 
                 if (canPromptForInput()) {
                     this.bot.logger.info(this.bot.isMobile, 'LOGIN', 'Falling back to interactive email verification')
-                    await this.codeLogin.handle(page)
+                    await this.codeLogin.handle(page, account?.email)
                     return true
                 }
 
@@ -784,7 +789,7 @@ export class Login {
 
             case '2FA_TOTP': {
                 this.bot.logger.info(this.bot.isMobile, 'LOGIN', 'TOTP 2FA authentication required')
-                await this.totp2FALogin.handle(page, account.totpSecret)
+                await this.totp2FALogin.handle(page, account.totpSecret, account.email)
                 this.bot.logger.debug(this.bot.isMobile, 'LOGIN', 'TOTP 2FA handler completed successfully')
                 return true
             }
@@ -839,7 +844,7 @@ export class Login {
                     // 有密钥时永远先自动算码（自动化优先）；只有在微软拒绝这串码时，
                     // 才说明它要的是邮箱/短信验证码，这时再退到面板让人填。
                     try {
-                        await this.totp2FALogin.handle(page, account.totpSecret)
+                        await this.totp2FALogin.handle(page, account.totpSecret, account.email)
                         return true
                     } catch (error) {
                         this.bot.logger.warn(
@@ -849,7 +854,7 @@ export class Login {
                                 error instanceof Error ? error.message : String(error)
                             }`
                         )
-                        if (!canRequestPanelCode()) return false
+                        if (!panelPromptAllowed(this.bot.config, account?.email)) return false
                         const fallback = await this.tryPanelEmailCode(page, account)
                         if (fallback === 'ok') return true
                         if (fallback === 'fail') return false
@@ -857,7 +862,7 @@ export class Login {
                 }
 
                 // 邮箱/短信验证码：能连面板就先让本人填，填不了再退回「换登录方式」的老路。
-                if (canRequestPanelCode()) {
+                if (panelPromptAllowed(this.bot.config, account?.email)) {
                     const panelResult = await this.tryPanelEmailCode(page, account)
                     if (panelResult === 'ok') return true
                     if (panelResult === 'fail') return false

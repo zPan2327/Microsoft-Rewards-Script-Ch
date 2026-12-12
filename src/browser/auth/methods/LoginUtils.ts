@@ -11,6 +11,15 @@ export interface PromptOptions {
 
 export type PanelCodeKind = 'totp' | 'email'
 
+type PanelConfigShape = {
+    experimental?: {
+        promptInputAccounts?: string[]
+        promptWaitMode?: 'always' | 'panel-offline-fast-fail'
+    }
+}
+
+export type PanelWaitMode = 'always' | 'panel-offline-fast-fail'
+
 export type PanelCodeResult = {
     status: 'submitted' | 'cancelled' | 'timeout' | 'unavailable'
     code?: string
@@ -64,12 +73,30 @@ function attachPanelListener(): void {
 }
 
 /**
+ * 白名单：配置了 experimental.promptInputAccounts 时，只有名单内的账号允许弹窗。
+ * 空数组 = 全部允许，保持「卡住就问」的老行为。
+ */
+export function panelPromptAllowed(config?: PanelConfigShape, account?: string): boolean {
+    if (!canRequestPanelCode()) return false
+    const list = config?.experimental?.promptInputAccounts ?? []
+    if (!list.length) return true
+    const email = (account ?? '').trim().toLowerCase()
+    return Boolean(email) && list.some(item => item.trim().toLowerCase() === email)
+}
+
+/** 面板不在线时是快速失败，还是照样等满超时。 */
+export function panelWaitMode(config?: PanelConfigShape): PanelWaitMode {
+    return config?.experimental?.promptWaitMode === 'always' ? 'always' : 'panel-offline-fast-fail'
+}
+
+/**
  * 向面板要一串验证码。超时或面板未响应时返回明确状态，调用方据此决定失败原因。
  */
 export function requestPanelCode(options: {
     kind: PanelCodeKind
     account?: string
     timeoutSeconds?: number
+    waitMode?: PanelWaitMode
 }): Promise<PanelCodeResult> {
     if (!canRequestPanelCode()) return Promise.resolve({ status: 'unavailable' })
     attachPanelListener()
@@ -91,6 +118,7 @@ export function requestPanelCode(options: {
                     requestId,
                     kind: options.kind,
                     account: options.account,
+                    waitMode: options.waitMode ?? 'panel-offline-fast-fail',
                     timeoutMs: timeoutSeconds * 1000
                 }
             })

@@ -44,7 +44,13 @@ export const defaultConfig: Config = {
         readDelay: { min: '30sec', max: '1min' },
         chinaApi: { appkey: '' }
     },
-    experimental: { blockMedia: false, edgeBrowsing: false, browserSearchApiReport: false },
+    experimental: {
+        blockMedia: false,
+        edgeBrowsing: false,
+        browserSearchApiReport: false,
+        promptInputAccounts: [],
+        promptWaitMode: 'panel-offline-fast-fail'
+    },
     debugLogs: false,
     consoleLogFilter: {
         enabled: false,

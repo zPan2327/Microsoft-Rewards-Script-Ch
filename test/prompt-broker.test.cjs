@@ -92,3 +92,17 @@ test('没有面板在线时只等宽限期，然后按 timeout 结束', async ()
     assert.deepEqual(await pending, { status: 'timeout' })
     assert.ok(Date.now() - started < 1000, '应很快结束，而不是等满 5 秒')
 })
+
+test('waitMode=always 时即使没有面板在线也等满超时', async () => {
+    const b = await broker({ timeoutMs: 120, minTimeoutMs: 10, noAudienceGraceMs: 10 })
+    b.setAudience(() => false)
+    const started = Date.now()
+    const pending = b.request({ kind: 'totp', account: 'a@b.com', waitMode: 'always', timeout: 120 })
+    const result = await Promise.race([
+        pending,
+        new Promise(resolve => setTimeout(() => resolve({ status: 'still-waiting' }), 60))
+    ])
+    assert.equal(result.status, 'still-waiting', '不应在 10ms 宽限期就失败')
+    assert.deepEqual(await pending, { status: 'timeout' })
+    assert.ok(Date.now() - started >= 100)
+})

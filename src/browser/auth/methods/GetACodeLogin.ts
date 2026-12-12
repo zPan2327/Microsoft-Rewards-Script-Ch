@@ -4,7 +4,8 @@ import type { Page } from 'patchright'
 import type { LoginContext } from '../LoginContext'
 import {
     canPromptForInput,
-    canRequestPanelCode,
+    panelPromptAllowed,
+    panelWaitMode,
     getErrorMessage,
     getSubtitleMessage,
     promptInput,
@@ -83,11 +84,11 @@ export class CodeLogin {
         }
     }
 
-    async handle(page: Page): Promise<void> {
+    async handle(page: Page, accountEmail?: string): Promise<void> {
         try {
             this.bot.logger.debug(this.bot.isMobile, 'LOGIN-CODE', 'Code login authentication requested')
 
-            const panelAvailable = canRequestPanelCode()
+            const panelAvailable = panelPromptAllowed(this.bot.config, accountEmail)
             if (!canPromptForInput() && !panelAvailable) {
                 throw new Error('Email-code authentication requires interactive stdin; unavailable in background mode')
             }
@@ -179,7 +180,13 @@ export class CodeLogin {
             }
 
             for (let attempt = 1; attempt <= this.maxManualAttempts; attempt++) {
-                const panelResult = panelAvailable ? await requestPanelCode({ kind: 'email' }) : null
+                const panelResult = panelAvailable
+                    ? await requestPanelCode({
+                          kind: 'email',
+                          account: accountEmail,
+                          waitMode: panelWaitMode(this.bot.config)
+                      })
+                    : null
                 if (panelResult && panelResult.status !== 'submitted') {
                     this.bot.logger.warn(
                         this.bot.isMobile,

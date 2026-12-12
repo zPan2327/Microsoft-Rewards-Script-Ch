@@ -54,10 +54,16 @@ export interface ConfigDelay {
     max: number | string
 }
 
+export type PromptWaitMode = 'always' | 'panel-offline-fast-fail'
+
 export interface ConfigExperimental {
     blockMedia: boolean
     edgeBrowsing: boolean
     browserSearchApiReport: boolean
+    /** 允许弹窗的账号邮箱；空数组表示所有账号都可以。 */
+    promptInputAccounts: string[]
+    /** always：无论面板是否在线都等满超时；panel-offline-fast-fail：面板不在线 10 秒即失败。 */
+    promptWaitMode: PromptWaitMode
 }
 
 export interface ConfigProxy {

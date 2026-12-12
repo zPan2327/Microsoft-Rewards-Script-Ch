@@ -5,7 +5,8 @@ import * as OTPAuth from 'otpauth'
 import type { LoginContext } from '../LoginContext'
 import {
     canPromptForInput,
-    canRequestPanelCode,
+    panelPromptAllowed,
+    panelWaitMode,
     getErrorMessage,
     getSubtitleMessage,
     promptInput,
@@ -91,7 +92,7 @@ export class TotpLogin {
         return getErrorMessage(page)
     }
 
-    async handle(page: Page, totpSecret?: string): Promise<void> {
+    async handle(page: Page, totpSecret?: string, accountEmail?: string): Promise<void> {
         try {
             const subtitle = await getSubtitleMessage(page)
             this.bot.logger.debug(
@@ -121,14 +122,18 @@ export class TotpLogin {
             }
 
             // 没配 totpSecret：先问面板要（浏览器里填），退而求其次才用 stdin。
-            if (canRequestPanelCode()) {
+            if (panelPromptAllowed(this.bot.config, accountEmail)) {
                 for (let attempt = 1; attempt <= this.maxManualAttempts; attempt++) {
                     this.bot.logger.info(
                         this.bot.isMobile,
                         'LOGIN-TOTP',
                         `未配置验证器密钥，等待面板输入（第 ${attempt}/${this.maxManualAttempts} 次）`
                     )
-                    const result = await requestPanelCode({ kind: 'totp' })
+                    const result = await requestPanelCode({
+                        kind: 'totp',
+                        account: accountEmail,
+                        waitMode: panelWaitMode(this.bot.config)
+                    })
 
                     if (result.status !== 'submitted' || !result.code) {
                         const reason =

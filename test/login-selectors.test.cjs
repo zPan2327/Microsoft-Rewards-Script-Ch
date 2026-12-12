@@ -178,7 +178,7 @@ test('验证器代码页按副标题判定为 2FA_TOTP', () => {
 
 test('OTP 分支在配置了 TOTP 且有 otc 输入框时先填码', () => {
     assert.match(loginSrc, /account\?\.totpSecret && \(await this\.checkSelector\(page, this\.selectors\.totpInput\)\)/)
-    assert.match(loginSrc, /await this\.totp2FALogin\.handle\(page, account\.totpSecret\)/)
+    assert.match(loginSrc, /await this\.totp2FALogin\.handle\(page, account\.totpSecret(?:, account\.email)?\)/)
 })
 
 // 验证器代码页的提交路径：新版页面「下一步」是 button[data-testid="primaryButton"] type="button"，

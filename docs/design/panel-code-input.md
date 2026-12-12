@@ -228,6 +228,8 @@ export interface CodeInputProvider {
 | --- | --- | --- |
 | `PROMPT_INPUT_ENABLED` | 未设置（开启） | 设 `false` 关闭，恢复 ch.10 行为（直接失败） |
 | 面板在线数 | — | 没有面板连着 `/events` 时，只等 10 秒（`noAudienceGraceMs`）就判超时 |
+| `experimental.promptWaitMode` | `panel-offline-fast-fail` | `always`：不管面板是否在线都等满 `API_PROMPT_TIMEOUT`；`panel-offline-fast-fail`：面板不在线 10 秒失败 |
+| `experimental.promptInputAccounts` | `[]` | 允许弹窗的账号邮箱白名单；空数组 = 所有账号 |
 | `API_PROMPT_TIMEOUT` | `180` | 秒；控制接口等待面板回填的上限，范围 15–3600 |
 
 没有 `process.send`（例如直接 `npm start`、TTY 手跑）时一律不可用，行为与之前一致。

@@ -68,6 +68,10 @@ export const ENV_OVERRIDES: EnvOverrideEntry[] = [
     { env: 'CONFIG_EXPERIMENTAL_BLOCK_MEDIA', path: 'experimental.blockMedia', type: 'bool' },
     { env: 'CONFIG_EXPERIMENTAL_EDGE_BROWSING', path: 'experimental.edgeBrowsing', type: 'bool' },
     { env: 'CONFIG_EXPERIMENTAL_BROWSER_SEARCH_API_REPORT', path: 'experimental.browserSearchApiReport', type: 'bool' },
+    { env: 'CONFIG_EXPERIMENTAL_PROMPT_WAIT_MODE', path: 'experimental.promptWaitMode', type: 'string' },
+    { env: 'CONFIG_EXPERIMENTAL_PROMPT_INPUT_ACCOUNTS', path: 'experimental.promptInputAccounts', type: 'array' },
+    { env: 'CONFIG_EXPERIMENTAL_PROMPT_WAIT_MODE', path: 'experimental.promptWaitMode', type: 'string' },
+    { env: 'CONFIG_EXPERIMENTAL_PROMPT_INPUT_ACCOUNTS', path: 'experimental.promptInputAccounts', type: 'array' },
 
     // Proxy
     { env: 'CONFIG_PROXY_QUERY_ENGINE', path: 'proxy.queryEngine', type: 'bool' },

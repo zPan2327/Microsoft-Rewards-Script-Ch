@@ -596,7 +596,8 @@ export class ProcessManager extends EventEmitter {
                 kind: request.kind,
                 account: request.account,
                 platform: request.platform,
-                timeout: request.timeoutMs
+                timeout: request.timeoutMs,
+                waitMode: request.waitMode
             })
             .then(result => reply(result))
             .catch(() => reply({ status: 'unavailable' }))
