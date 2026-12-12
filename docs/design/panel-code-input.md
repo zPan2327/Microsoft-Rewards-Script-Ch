@@ -8,8 +8,8 @@
 > **定位（先读这条）**：这是**备用通道**，不是主流程。脚本的本分是全自动运行：
 > 配了 `totpSecret` 就自己算码，走到任何一步都不该等人。只有当微软把自动通道全部堵死
 > （要邮箱/短信码，或验证器通道被风控掐断）时，才轮到面板弹窗。因此：
-> ① 有密钥时永远先自动算码，被拒才退面板；② 没有面板在线时 10 秒内快速失败，
-> 无人值守不会因为弹窗白等 3 分钟。
+> ① 有密钥时永远先自动算码，被拒才退面板；② 没有浏览器在看面板时 10 秒内快速失败，
+> 无人值守不会因为弹窗白等 3 分钟（想看它等满，把 `promptWaitMode` 设为 `always`）。
 
 ## 1. 要解决什么
 
@@ -227,7 +227,7 @@ export interface CodeInputProvider {
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `PROMPT_INPUT_ENABLED` | 未设置（开启） | 设 `false` 关闭，恢复 ch.10 行为（直接失败） |
-| 面板在线数 | — | 没有面板连着 `/events` 时，只等 10 秒（`noAudienceGraceMs`）就判超时 |
+| 面板在线数 | `?viewers=N` | 面板每次连 `/events` 都带上「当前打开的浏览器页数」，0 才算没人在看；缺省按 1 计 |
 | `experimental.promptWaitMode` | `panel-offline-fast-fail` | `always`：不管面板是否在线都等满 `API_PROMPT_TIMEOUT`；`panel-offline-fast-fail`：面板不在线 10 秒失败 |
 | `experimental.promptInputAccounts` | `[]` | 允许弹窗的账号邮箱白名单；空数组 = 所有账号 |
 | `API_PROMPT_TIMEOUT` | `180` | 秒；控制接口等待面板回填的上限，范围 15–3600 |
