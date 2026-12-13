@@ -85,7 +85,7 @@ export function createPromptBroker({
             platform = 'desktop',
             timeout = timeoutMs,
             waitMode = 'panel-offline-fast-fail',
-            locale = 'zh-CN'
+            locale = undefined
         } = /** @type {PromptRequest} */ (options || {})
         if (kind !== 'totp' && kind !== 'email') {
             return Promise.resolve({ status: 'unavailable' })

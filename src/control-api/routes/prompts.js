@@ -41,7 +41,8 @@ export function createPromptRoutes(broker, { allowSimulation = false } = {}) {
             const account = String(body.account ?? 'demo@example.com')
             const timeoutSeconds = Math.max(15, Math.min(3600, Number(body.timeoutSeconds) || 180))
             const waitMode = body.waitMode === 'always' ? 'always' : 'panel-offline-fast-fail'
-            const locale = body.locale === 'en' ? 'en' : 'zh-CN'
+            // 不指定时留空，让通知回退到事件流上报的语言（与真实 worker 请求一致）
+            const locale = body.locale === 'en' ? 'en' : body.locale === 'zh-CN' ? 'zh-CN' : undefined
 
             const result = await broker.request({ kind, account, timeout: timeoutSeconds * 1000, waitMode, locale })
             return sendJson(res, 200, {
