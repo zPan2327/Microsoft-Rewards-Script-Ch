@@ -6,6 +6,7 @@ import { sendJson } from './http.js'
 const MAX_CLIENTS = 50
 const MAX_QUEUED_BYTES = 1024 * 1024
 const DRAIN_TIMEOUT_MS = 60000
+const SUPPORTED_LOCALES = new Set(['zh-CN', 'en'])
 
 /** @param {StreamSource} source @param {number} logBufferSize */
 export function createEventStream(source, logBufferSize) {
@@ -13,6 +14,9 @@ export function createEventStream(source, logBufferSize) {
     // 每个 SSE 连接携带面板里"真正在看"的浏览器数（?viewers=N，缺省视为 1）
     /** @type {Map<import('node:http').ServerResponse, number>} */
     const viewersByClient = new Map()
+    // 面板把右上角选中的语言透传过来（?locale=）。$locale 是最近一次上报值，
+    // 面板离线时用它兜底，避免通知语言突然跳回默认。
+    let lastLocale = 'zh-CN'
     /** @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res @param {URL} url */
     const handler = (req, res, url) => {
         if (clients >= MAX_CLIENTS) return sendJson(res, 503, { error: 'Too many event streams; retry later.' })
@@ -20,6 +24,8 @@ export function createEventStream(source, logBufferSize) {
         const rawViewers = url.searchParams.get('viewers')
         const declaredViewers = rawViewers == null ? 1 : Number(rawViewers)
         viewersByClient.set(res, Number.isFinite(declaredViewers) && declaredViewers >= 0 ? declaredViewers : 1)
+        const declaredLocale = url.searchParams.get('locale')
+        if (declaredLocale && SUPPORTED_LOCALES.has(declaredLocale)) lastLocale = declaredLocale
         let closed = false
         let blocked = false
         let queuedBytes = 0
@@ -153,5 +159,7 @@ export function createEventStream(source, logBufferSize) {
         for (const n of viewersByClient.values()) total += n
         return total
     }
+    /** 面板右上角最近一次上报的语言，用于人工干预通知；面板离线时保留上次值。 */
+    handler.locale = () => lastLocale
     return handler
 }

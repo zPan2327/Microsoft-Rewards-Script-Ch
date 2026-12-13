@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto'
  */
 
 /**
- * @typedef {{ kind: 'totp' | 'email', account?: string, platform?: string, timeout?: number, waitMode?: 'always' | 'panel-offline-fast-fail' }} PromptRequest
+ * @typedef {{ kind: 'totp' | 'email', account?: string, platform?: string, timeout?: number, waitMode?: 'always' | 'panel-offline-fast-fail', locale?: string }} PromptRequest
  * @typedef {{ action?: 'submit' | 'cancel', code?: string }} PromptSubmission
  * @typedef {{ status: 'submitted' | 'cancelled' | 'timeout' | 'unavailable', code?: string }} PromptResult
  */
@@ -42,6 +42,7 @@ function publicView(entry) {
         maxAttempts: entry.maxAttempts,
         // 通知文案按实际等待时长区分（10s 快速失败 / 180s 等满），不是敏感信息。
         waitMode: entry.waitMode,
+        locale: entry.locale,
         timeoutSeconds: Math.max(1, Math.round((entry.expiresAt - entry.createdAt) / 1000))
     }
 }
@@ -83,7 +84,8 @@ export function createPromptBroker({
             account,
             platform = 'desktop',
             timeout = timeoutMs,
-            waitMode = 'panel-offline-fast-fail'
+            waitMode = 'panel-offline-fast-fail',
+            locale = 'zh-CN'
         } = /** @type {PromptRequest} */ (options || {})
         if (kind !== 'totp' && kind !== 'email') {
             return Promise.resolve({ status: 'unavailable' })
@@ -107,6 +109,7 @@ export function createPromptBroker({
                 attempts: 0,
                 maxAttempts,
                 waitMode,
+                locale,
                 settled: false,
                 resolve
             }

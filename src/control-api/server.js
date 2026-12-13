@@ -146,7 +146,8 @@ prompts.on('prompt', prompt => {
     // 面板没人盯着也能收到：走用户已配置的推送渠道，不经过日志过滤器
     const webhook = loadConfigSafe(projectRoot)?.data?.webhook
     void sendInterventionNotice(webhook, prompt, {
-        dashboardUrl: process.env.DASHBOARD_URL
+        dashboardUrl: process.env.DASHBOARD_URL,
+        locale: prompt.locale || handleEventStream.locale()
     }).catch(() => {})
 })
 prompts.on('prompt-cleared', payload => pm.emit('prompt-cleared', payload))
