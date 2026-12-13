@@ -19,9 +19,11 @@ export function buildInterventionNotice(prompt, { dashboardUrl } = /** @type {No
     const kind = prompt?.kind === 'email' ? 'email' : 'totp'
     const account = prompt?.account || '未知账号'
     const platform = prompt?.platform === 'mobile' ? '移动端' : '桌面端'
-    // broker 会按等待模式算出实际超时：面板离线快速失败是 10s，其余是等满（默认 180s）。
+    // 文案按配置的等待模式区分，不按「当时有没有人看面板」这种临时状态：
+    // 快速失败模式统一写 10 秒（说明是无人值守场景），等满模式写实际超时（默认 180 秒）。
+    const waitMode = prompt?.waitMode === 'always' ? 'always' : 'panel-offline-fast-fail'
     const seconds = Math.max(1, Math.round(Number(prompt?.timeoutSeconds) || 180))
-    const timeoutLine = seconds <= 10
+    const timeoutLine = waitMode === 'panel-offline-fast-fail'
         ? '- **超时处理：** 如果 10 秒内无人处理（例如面板无人值守），当前账号将自动放弃本次登录，不再继续等待。'
         : `- **超时处理：** 如果 ${seconds} 秒内无人处理，当前账号将自动放弃本次登录，不再继续等待。`
     const dashboard = dashboardUrl ? `（${dashboardUrl}）` : ''

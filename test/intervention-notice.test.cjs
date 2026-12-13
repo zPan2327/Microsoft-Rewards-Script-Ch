@@ -16,7 +16,7 @@ test('人工干预通知按等待模式给出不同的超时说明', { skip: !ha
 
     // 面板离线快速失败：10 秒，并说明是无人值守场景
     const email = buildInterventionNotice(
-        { kind: 'email', account: 'zp***@outlook.com', platform: 'desktop', timeoutSeconds: 10 },
+        { kind: 'email', account: 'zp***@outlook.com', platform: 'desktop', waitMode: 'panel-offline-fast-fail', timeoutSeconds: 180 },
         { dashboardUrl: 'http://192.168.1.10:8890' }
     )
     assert.match(email, /需要手动完成一次验证码验证/)
@@ -30,6 +30,7 @@ test('人工干预通知按等待模式给出不同的超时说明', { skip: !ha
         kind: 'totp',
         account: 'a***@qq.com',
         platform: 'mobile',
+        waitMode: 'always',
         timeoutSeconds: 180
     })
     assert.match(totp, /身份验证器（TOTP）进行二次验证/)
