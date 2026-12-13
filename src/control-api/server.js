@@ -12,6 +12,7 @@ import { createSessionRoutes } from './routes/sessions.js'
 import { createDiagnosticRoutes } from './routes/diagnostics.js'
 import { createPromptRoutes } from './routes/prompts.js'
 import { createPromptBroker } from './promptBroker.js'
+import { sendInterventionNotice } from './interventionNotice.js'
 import { createRunRoutes } from './routes/run.js'
 import { sendJson, sendRequestError, containsControlCharacters } from './http.js'
 import { createEventStream } from './eventStream.js'
@@ -140,7 +141,14 @@ const promptTimeoutMs =
     integerSetting('API_PROMPT_TIMEOUT', envStr('API_PROMPT_TIMEOUT'), 180, { min: 15, max: 3600 }) * 1000
 const prompts = createPromptBroker({ timeoutMs: promptTimeoutMs, maxAttempts: 3 })
 pm.attachPromptBroker(prompts)
-prompts.on('prompt', prompt => pm.emit('prompt', prompt))
+prompts.on('prompt', prompt => {
+    pm.emit('prompt', prompt)
+    // 面板没人盯着也能收到：走用户已配置的推送渠道，不经过日志过滤器
+    const webhook = loadConfigSafe(projectRoot)?.data?.webhook
+    void sendInterventionNotice(webhook, prompt, {
+        dashboardUrl: process.env.DASHBOARD_URL
+    }).catch(() => {})
+})
 prompts.on('prompt-cleared', payload => pm.emit('prompt-cleared', payload))
 
 const startedAt = Date.now()

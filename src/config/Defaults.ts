@@ -61,6 +61,7 @@ export const defaultConfig: Config = {
     },
     proxy: { queryEngine: true, ignoreCertificateErrors: false },
     webhook: {
+        notifyHumanPrompt: true,
         discord: { enabled: false, url: '' },
         telegram: { enabled: false, botToken: '', chatId: '' },
         ntfy: {

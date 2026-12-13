@@ -112,6 +112,7 @@ export const ENV_OVERRIDES: EnvOverrideEntry[] = [
     { env: 'CONFIG_PUSHPLUS_CHANNEL', path: 'webhook.pushplus.channel', type: 'string' },
 
     // ServerChan Turbo (WeChat) webhook
+    { env: 'CONFIG_WEBHOOK_NOTIFY_HUMAN_PROMPT', path: 'webhook.notifyHumanPrompt', type: 'bool' },
     { env: 'CONFIG_SERVERCHAN_ENABLED', path: 'webhook.serverchan.enabled', type: 'bool' },
     { env: 'CONFIG_SERVERCHAN_SENDKEY', path: 'webhook.serverchan.sendKey', type: 'string' },
     { env: 'CONFIG_SERVERCHAN_TITLE', path: 'webhook.serverchan.title', type: 'string' },

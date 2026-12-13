@@ -132,6 +132,7 @@ const WebhookSchema = z.strictObject({
             title: z.string().optional()
         })
         .optional(),
+    notifyHumanPrompt: z.boolean().default(true),
     webhookLogFilter: LogFilterSchema
 })
 

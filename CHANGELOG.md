@@ -5,6 +5,24 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.10-beta.8] - 2026-12-14
+
+主题：**需要人工处理时主动推送**。卡在验证码页不只在面板上弹窗，还会往已配置的通知渠道（Server酱 / ntfy / Telegram / PushPlus / Discord）推一条，面板没开着也能知道。
+
+### 新增
+
+- **人工干预通知**（`src/control-api/interventionNotice.js`）
+  控制接口收到 `prompt` 请求时，直接调 `sendNotifications` 推一条：账号（已打码）、平台、原因（邮箱/短信码 或 验证器代码），并提示打开面板。
+  这条不经过 `webhookLogFilter`，不会被日志白名单挡掉；也不依赖面板在线。
+- **`webhook.notifyHumanPrompt`**（默认 `true`，配置页 → WEBHOOK 分组）
+  关掉后只弹面板、不推送。环境变量 `CONFIG_WEBHOOK_NOTIFY_HUMAN_PROMPT`。
+- 可选 `DASHBOARD_URL` 环境变量：推送里带上面板地址，省得自己找。
+
+### 验证
+
+- `npm test` 51/51（新增通知文案、开关关闭两条用例）
+- 本机实测：容器内把 ntfy 指向宿主机一个假接收端，触发一次 `email` 等待，收到推送（账号、原因、面板提示齐全）；关掉开关后再触发，不再收到。
+
 ## [5.0.0-ch.10-beta.7] - 2026-12-13
 
 主题：**验证码人工兜底（TOTP / 邮箱）**。定位是备用通道：配了 `totpSecret` 的账号照常自动算码，

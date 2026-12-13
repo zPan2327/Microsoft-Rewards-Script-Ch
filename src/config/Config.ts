@@ -97,6 +97,8 @@ export interface ConfigWebhook {
     telegram?: WebhookTelegramConfig
     pushplus?: WebhookPushPlusConfig
     serverchan?: WebhookServerChanConfig
+    /** 需要人工处理登录时，直接推一条通知（不受日志过滤影响）。 */
+    notifyHumanPrompt?: boolean
     webhookLogFilter: LogFilter
 }
 
