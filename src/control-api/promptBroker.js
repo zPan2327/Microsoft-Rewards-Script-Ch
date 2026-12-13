@@ -39,7 +39,10 @@ function publicView(entry) {
         createdAt: entry.createdAt,
         expiresAt: entry.expiresAt,
         attempts: entry.attempts,
-        maxAttempts: entry.maxAttempts
+        maxAttempts: entry.maxAttempts,
+        // 通知文案按实际等待时长区分（10s 快速失败 / 180s 等满），不是敏感信息。
+        waitMode: entry.waitMode,
+        timeoutSeconds: Math.max(1, Math.round((entry.expiresAt - entry.createdAt) / 1000))
     }
 }
 
@@ -103,6 +106,7 @@ export function createPromptBroker({
                 expiresAt: now + Math.max(hasAudience ? minTimeoutMs : 1, effectiveTimeout),
                 attempts: 0,
                 maxAttempts,
+                waitMode,
                 settled: false,
                 resolve
             }

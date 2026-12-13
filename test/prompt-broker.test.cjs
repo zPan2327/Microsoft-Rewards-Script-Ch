@@ -21,6 +21,8 @@ test('请求只在面板侧露出掩码账号，不含验证码', async () => {
     assert.equal(seen.length, 1)
     assert.equal(seen[0].account, 'so***@qq.com')
     assert.equal(seen[0].kind, 'totp')
+    assert.equal(seen[0].waitMode, 'panel-offline-fast-fail')
+    assert.equal(seen[0].timeoutSeconds, 1)
     assert.equal(seen[0].code, undefined)
     assert.equal(b.list().length, 1)
     b.clearAll()

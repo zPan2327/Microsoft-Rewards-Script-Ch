@@ -40,13 +40,15 @@ export function createPromptRoutes(broker, { allowSimulation = false } = {}) {
             const kind = body.kind === 'email' ? 'email' : 'totp'
             const account = String(body.account ?? 'demo@example.com')
             const timeoutSeconds = Math.max(15, Math.min(3600, Number(body.timeoutSeconds) || 180))
+            const waitMode = body.waitMode === 'always' ? 'always' : 'panel-offline-fast-fail'
 
-            const result = await broker.request({ kind, account, timeout: timeoutSeconds * 1000 })
+            const result = await broker.request({ kind, account, timeout: timeoutSeconds * 1000, waitMode })
             return sendJson(res, 200, {
                 status: result.status,
                 code: result.code ?? null,
                 kind,
-                account
+                account,
+                waitMode
             })
         }
 

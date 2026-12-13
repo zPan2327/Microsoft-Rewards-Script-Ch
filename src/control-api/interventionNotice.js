@@ -1,23 +1,37 @@
 import { sendNotifications } from '../logging/Notifications.js'
 
 /**
- * @typedef {{ kind?: 'totp' | 'email', account?: string, platform?: string }} PromptLike
+ * @typedef {{ kind?: 'totp' | 'email', account?: string, platform?: string, timeoutSeconds?: number }} PromptLike
  * @typedef {{ dashboardUrl?: string }} NoticeOptions
  */
 
+const REASON = {
+    email: '微软当前要求通过邮箱或短信接收验证码，此步骤暂不支持脚本自动完成。',
+    totp: '微软当前要求使用身份验证器（TOTP）进行二次验证，此步骤暂不支持脚本自动完成。'
+}
+const CODE_HINT = {
+    email: '请手动填写收到的验证码。',
+    totp: '请手动填写验证器生成的动态验证码。'
+}
+
 /** 一条「需要人工处理」的通知文案；账号已由 broker 打码，这里不再二次处理。 */
 export function buildInterventionNotice(prompt, { dashboardUrl } = /** @type {NoticeOptions} */ ({})) {
-    const kind = prompt?.kind === 'email' ? '邮箱或短信验证码' : '验证器（TOTP）代码'
+    const kind = prompt?.kind === 'email' ? 'email' : 'totp'
     const account = prompt?.account || '未知账号'
     const platform = prompt?.platform === 'mobile' ? '移动端' : '桌面端'
-    const lines = [
-        '需要你手动填一次验证码',
-        `账号：${account}（${platform}）`,
-        `原因：微软这一步要的是${kind}，脚本自己过不去`,
-        dashboardUrl ? `面板：${dashboardUrl}` : '面板：打开仪表盘，右下角会弹出输入框',
-        '面板没人在看的话，最多等 10 秒就放弃这次登录。'
-    ]
-    return lines.join('\n')
+    // broker 会按等待模式算出实际超时：面板离线快速失败是 10s，其余是等满（默认 180s）。
+    const seconds = Math.max(1, Math.round(Number(prompt?.timeoutSeconds) || 180))
+    const timeoutLine = seconds <= 10
+        ? '- **超时处理：** 如果 10 秒内无人处理（例如面板无人值守），当前账号将自动放弃本次登录，不再继续等待。'
+        : `- **超时处理：** 如果 ${seconds} 秒内无人处理，当前账号将自动放弃本次登录，不再继续等待。`
+    const dashboard = dashboardUrl ? `（${dashboardUrl}）` : ''
+    return [
+        '**需要手动完成一次验证码验证**',
+        `- **账号：** ${account}（${platform}）`,
+        `- **验证原因：** ${REASON[kind]}`,
+        `- **操作方式：** 打开仪表盘${dashboard}，右下角会自动弹出验证码输入框，${CODE_HINT[kind]}`,
+        timeoutLine
+    ].join('\n')
 }
 
 /**
