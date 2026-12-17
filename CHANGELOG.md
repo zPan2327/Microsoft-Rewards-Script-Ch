@@ -5,6 +5,29 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.11] - 2026-12-17
+
+主题：**正式版：面板人工输入验证码转正，并修复中国网络下 API 搜索被误判离开 Bing 会话（Issue #4）**。
+
+本版把 `ch.10-beta.1 ~ beta.12` 整条预发布线转正为稳定版。配套面板请升级到
+[rewards-dashboard-i18n `v2.2.0-i18n.13`](https://github.com/zPan2327/rewards-dashboard-i18n/releases)，
+两侧需同时升级。
+
+### 新增（beta 线转正）
+
+- 面板人工输入验证码（TOTP / 邮箱）：卡码时可在面板弹窗填码，支持等待模式与账号白名单；
+  需要人工处理时可向 Server酱 / ntfy / Telegram / PushPlus / Discord 推送通知，并按渠道能力区分 Markdown 与纯文本。
+- 通知文案与界面语言联动：面板经事件流上报当前语言，英文界面推英文文案；面板离线时保留上次语言。
+- 浏览器在线数由面板连接数统计，无人在线时快速失败，不再长时间空等。
+
+### 修复
+
+- `BingClient` 不再要求搜索响应必须来自 `www.bing.com`。中国网络下 `www.bing.com/search`
+  会 302 到 `cn.bing.com/search`，现在仍按 Bing host 接受；`login.live.com` 等非 Bing 跳转继续拒绝。
+- `BingSearchApi` 的 `reportActivity` 改为使用搜索响应最终所在的 Bing host。
+  避免上报 POST 再从 `www.bing.com` 跳到 `cn.bing.com` 时被降级成 GET，导致请求体丢失、搜索不上分。
+- 新增 `test/bing-cn-redirect.test.cjs`：锁定 `www -> cn` 接受、非 Bing 域拒绝、上报留在 `cn.bing.com`。
+
 ## [5.0.0-ch.10-beta.12] - 2026-12-14
 
 主题：**修正通知语言回退逻辑**。
@@ -114,10 +137,10 @@
 
 ```yaml
 services:
-  microsoft-rewards-script-v5:
-    image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.10-beta.7
-  rewards-dashboard:
-    image: ghcr.io/zpan2327/rewards-dashboard-i18n:v2.2.0-i18n.12-beta.7
+    microsoft-rewards-script-v5:
+        image: ghcr.io/zpan2327/microsoft-rewards-script-v5:5.0.0-ch.10-beta.7
+    rewards-dashboard:
+        image: ghcr.io/zpan2327/rewards-dashboard-i18n:v2.2.0-i18n.12-beta.7
 ```
 
 `docker compose pull && docker compose up -d`，数据卷不动。不需要这套兜底时可用

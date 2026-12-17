@@ -390,7 +390,7 @@ grep -n "section#dailyset" src/rewards/shared/http/ServerActions.ts # 只应出�
 ### 15.2 日志中文化边界
 
 脚本侧只中文化**本版本新增/改动文件**的日志（`Totp2FALogin.ts`）；其余日志保持英文原文，
-由仪表盘 `v2.2.0-i18n.12` 在展示层翻译（`docs/i18n.md` 的三层字典）。原因是 `lib/parser.js`、
+由仪表盘 `v2.2.0-i18n.13` 在展示层翻译（`docs/i18n.md` 的三层字典）。原因是 `lib/parser.js`、
 日志搜索与 CSV 导出都按英文关键词匹配，源码直接改中文会让这些功能退化。
 
 ### 15.3 同步后自检

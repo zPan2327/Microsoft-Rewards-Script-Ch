@@ -46,6 +46,12 @@ export class BingSearchApi {
             retries: options.retries
         })
 
+        // 中国大陆网络下，www.bing.com 会 302 到 cn.bing.com。上报请求必须跟随搜索页最终落在
+        // 的 Bing host，否则 POST 会再次跨 www -> cn 重定向，被 HTTP 层降级成 GET 并丢失请求体。
+        const responseUrl = new URL(searchResponse.url)
+        const searchOrigin = responseUrl.origin
+        const effectiveSearchUrl = responseUrl.toString()
+
         const ig = this.readIg(searchResponse.data)
         if (!ig) {
             this.bot.logger.warn(this.bot.isMobile, context, `No IG for "${query}" - SERP not served as expected`)
@@ -67,18 +73,18 @@ export class BingSearchApi {
         if (options.cg) params.set('cg', options.cg)
         if (options.bcid) params.set('bcid', options.bcid)
 
-        const reportUrl = `${URLs.bing.origin}/rewardsapp/reportActivity?${params.toString()}`
+        const reportUrl = `${searchOrigin}/rewardsapp/reportActivity?${params.toString()}`
         const reportResponse = await this.client.request<string>({
             url: reportUrl,
             method: 'POST',
             headers: {
                 Accept: '*/*',
                 'Content-Type': 'application/x-www-form-urlencoded',
-                Referer: searchUrl,
-                Origin: URLs.bing.origin,
+                Referer: effectiveSearchUrl,
+                Origin: searchOrigin,
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            data: new URLSearchParams({ url: searchUrl, V: 'web' }).toString(),
+            data: new URLSearchParams({ url: effectiveSearchUrl, V: 'web' }).toString(),
             responseType: 'text',
             retries: 0
         })
