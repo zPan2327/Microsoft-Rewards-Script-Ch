@@ -62,7 +62,9 @@
     "experimental": {
         "blockMedia": false,
         "edgeBrowsing": false,
-        "browserSearchApiReport": false
+        "browserSearchApiReport": false,
+        "promptInputAccounts": [],
+        "promptWaitMode": "panel-offline-fast-fail"
     },
     "debugLogs": false,
     "consoleLogFilter": {
@@ -77,6 +79,7 @@
         "ignoreCertificateErrors": false
     },
     "webhook": {
+        "notifyHumanPrompt": true,
         "discord": {
             "enabled": false,
             "url": ""

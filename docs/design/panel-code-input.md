@@ -26,23 +26,23 @@
 
 ## 2. 现状：谁在等输入
 
-| 位置 | 现在的行为 |
-| --- | --- |
+| 位置                                                           | 现在的行为                                   |
+| -------------------------------------------------------------- | -------------------------------------------- |
 | `src/browser/auth/methods/LoginUtils.ts` `canPromptForInput()` | 只看 `process.stdin.isTTY`，容器内恒为 false |
-| `promptInput()` / `waitForInputResponse()` | 只服务 TTY 场景，超时后返回 null |
-| `Totp2FALogin.handle()` 无 `totpSecret` 时 | 走 `promptInput` → 容器内直接抛错 |
-| `Login.ts` 的 `OTP_CODE_ENTRY` 分支 | 点页脚「其他方式」→ 后退 → 第 3 次快速失败 |
+| `promptInput()` / `waitForInputResponse()`                     | 只服务 TTY 场景，超时后返回 null             |
+| `Totp2FALogin.handle()` 无 `totpSecret` 时                     | 走 `promptInput` → 容器内直接抛错            |
+| `Login.ts` 的 `OTP_CODE_ENTRY` 分支                            | 点页脚「其他方式」→ 后退 → 第 3 次快速失败   |
 
 也就是说，接入点只有两处，且都已经集中在「等一串数字」这个动作上，改成可插拔的输入源即可。
 
 ## 3. 传输方案对比
 
-| 方案 | 时延 | 改动面 | 安全面 | 跨主机 | 结论 |
-| --- | --- | --- | --- | --- | --- |
-| **A. 子进程 IPC + 控制接口 SSE** | ~50ms | 中（`processManager` + 路由 + 事件流 + 登录层） | 最好：码只走内存；控制接口已有 Bearer 鉴权 | 支持（同现有控制接口） | **推荐** |
-| B. 运行进程回环 HTTP 调控制接口 | ~100ms | 中 | 需要把 `API_TOKEN` 传给子进程，等于把管理凭据暴露给运行进程 | 支持 | 备选 |
-| C. 文件队列（`data/prompts/*.json`） | 1–2s（轮询） | 小 | 差：验证码落盘，违背「不落盘」 | 支持 | 否 |
-| D. 独立 WebSocket 服务 | ~30ms | 大（新进程/新端口/新鉴权） | 中 | 支持 | 否，收益不抵成本 |
+| 方案                                 | 时延         | 改动面                                          | 安全面                                                      | 跨主机                 | 结论             |
+| ------------------------------------ | ------------ | ----------------------------------------------- | ----------------------------------------------------------- | ---------------------- | ---------------- |
+| **A. 子进程 IPC + 控制接口 SSE**     | ~50ms        | 中（`processManager` + 路由 + 事件流 + 登录层） | 最好：码只走内存；控制接口已有 Bearer 鉴权                  | 支持（同现有控制接口） | **推荐**         |
+| B. 运行进程回环 HTTP 调控制接口      | ~100ms       | 中                                              | 需要把 `API_TOKEN` 传给子进程，等于把管理凭据暴露给运行进程 | 支持                   | 备选             |
+| C. 文件队列（`data/prompts/*.json`） | 1–2s（轮询） | 小                                              | 差：验证码落盘，违背「不落盘」                              | 支持                   | 否               |
+| D. 独立 WebSocket 服务               | ~30ms        | 大（新进程/新端口/新鉴权）                      | 中                                                          | 支持                   | 否，收益不抵成本 |
 
 选 A 的理由：
 
@@ -79,11 +79,11 @@ worker ──cluster IPC──▶ 主进程 ──child IPC──▶ 控制接�
 
 ### 4.2 控制接口 HTTP
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/prompts` | 当前等待中的 prompt 列表（不含验证码） |
-| POST | `/prompts/:id` | 提交验证码或取消；body `{ "action": "submit", "code": "123456" }` / `{ "action": "cancel" }` |
-| GET | `/events`（已有） | 新增 `event: prompt`，payload 同 `/prompts` 单条 |
+| 方法 | 路径              | 说明                                                                                         |
+| ---- | ----------------- | -------------------------------------------------------------------------------------------- |
+| GET  | `/prompts`        | 当前等待中的 prompt 列表（不含验证码）                                                       |
+| POST | `/prompts/:id`    | 提交验证码或取消；body `{ "action": "submit", "code": "123456" }` / `{ "action": "cancel" }` |
+| GET  | `/events`（已有） | 新增 `event: prompt`，payload 同 `/prompts` 单条                                             |
 
 状态码：`404` 已过期/不存在；`409` 已提交过或已取消；`429` 超频；`400` 格式不对（非 6 位数字）。
 
@@ -92,9 +92,9 @@ worker ──cluster IPC──▶ 主进程 ──child IPC──▶ 控制接�
 ```ts
 // LoginUtils.ts
 export interface CodeInputProvider {
-    readonly kind: 'stdin' | 'control-api';
-    available(): boolean;
-    request(req: { kind: 'totp' | 'email'; account: string; timeoutMs: number }): Promise<string | null>;
+    readonly kind: 'stdin' | 'control-api'
+    available(): boolean
+    request(req: { kind: 'totp' | 'email'; account: string; timeoutMs: number }): Promise<string | null>
 }
 ```
 
@@ -108,14 +108,14 @@ export interface CodeInputProvider {
 
 ### 5.1 威胁模型
 
-| 威胁 | 影响 | 缓解 |
-| --- | --- | --- |
-| 局域网嗅探 HTTP 明文 | 拿到验证码 / 令牌 | 强制同宿主或私有网络；跨主机时开 TLS（见 5.2） |
-| 面板账号被盗 | 可提交任意验证码 | 沿用现有 Basic Auth + `API_TOKEN`；prompt 绑定 runId/account，提交仅对该条生效 |
-| 日志/诊断泄漏验证码 | 长期泄露 | 全链路不打印 code；`error.txt`/`dump.html` 生成前对 6 位数字做遮蔽；日志行只留 `已提交验证码（长度=6）` |
-| 暴力猜码 | 触发微软锁号 | 每条 prompt 最多 3 次；全局 20 次/分钟；连续失败直接失败并记 `prompt-exhausted` |
-| 重放旧 prompt | 无效提交 | `id` 为 16 字节随机，单次有效；提交后立即失效；TTL 180s |
-| 浏览器残留 | 他人可用同一台机器 | 提交后清空输入框、`autocomplete="one-time-code"`、不使用 localStorage/sessionStorage |
+| 威胁                 | 影响               | 缓解                                                                                                    |
+| -------------------- | ------------------ | ------------------------------------------------------------------------------------------------------- |
+| 局域网嗅探 HTTP 明文 | 拿到验证码 / 令牌  | 强制同宿主或私有网络；跨主机时开 TLS（见 5.2）                                                          |
+| 面板账号被盗         | 可提交任意验证码   | 沿用现有 Basic Auth + `API_TOKEN`；prompt 绑定 runId/account，提交仅对该条生效                          |
+| 日志/诊断泄漏验证码  | 长期泄露           | 全链路不打印 code；`error.txt`/`dump.html` 生成前对 6 位数字做遮蔽；日志行只留 `已提交验证码（长度=6）` |
+| 暴力猜码             | 触发微软锁号       | 每条 prompt 最多 3 次；全局 20 次/分钟；连续失败直接失败并记 `prompt-exhausted`                         |
+| 重放旧 prompt        | 无效提交           | `id` 为 16 字节随机，单次有效；提交后立即失效；TTL 180s                                                 |
+| 浏览器残留           | 他人可用同一台机器 | 提交后清空输入框、`autocomplete="one-time-code"`、不使用 localStorage/sessionStorage                    |
 
 ### 5.2 传输加密
 
@@ -143,14 +143,14 @@ export interface CodeInputProvider {
 
 ## 7. 失败与降级
 
-| 场景 | 行为 |
-| --- | --- |
-| 面板没开 / 没连控制接口 | 与现在一致：直接失败并写明原因，不额外等待 |
-| 用户关掉对话框 | 等价 cancel，账号快速失败，日志 `prompt-cancelled` |
-| 等待超时（默认 180s，`promptTimeout` 可配） | `prompt-timeout`，浏览器正常关闭 |
-| 填错 3 次 | `prompt-exhausted`，不再重试，避免锁号 |
-| 提交时 prompt 已过期 | 404，面板提示「已超时，本轮已跳过」 |
-| 运行被停止 | 所有 pending prompt 立即置为 cancelled，面板关闭对话框 |
+| 场景                                        | 行为                                                   |
+| ------------------------------------------- | ------------------------------------------------------ |
+| 面板没开 / 没连控制接口                     | 与现在一致：直接失败并写明原因，不额外等待             |
+| 用户关掉对话框                              | 等价 cancel，账号快速失败，日志 `prompt-cancelled`     |
+| 等待超时（默认 180s，`promptTimeout` 可配） | `prompt-timeout`，浏览器正常关闭                       |
+| 填错 3 次                                   | `prompt-exhausted`，不再重试，避免锁号                 |
+| 提交时 prompt 已过期                        | 404，面板提示「已超时，本轮已跳过」                    |
+| 运行被停止                                  | 所有 pending prompt 立即置为 cancelled，面板关闭对话框 |
 
 ## 8. 改动清单（预估）
 
@@ -175,14 +175,14 @@ export interface CodeInputProvider {
 
 ## 9. 风险登记
 
-| 风险 | 等级 | 说明与缓解 |
-| --- | --- | --- |
-| 新增「可注入凭据」的入口 | 高 | 默认关闭；仅控制接口鉴权后可提交；绑定账号与单次 id；限流 |
-| 集群三跳死锁 | 中 | 每跳都有超时；worker 退出清理路由；prompt 只等一次 |
-| 等待期间页面跳转/超时 | 中 | 恢复后重新识别状态；不依赖等待前的 DOM 快照 |
-| 用户不在电脑旁，白等 3 分钟 | 中 | 面板声音/标题闪烁；超时上限可配；也可只对白名单账号启用 |
-| 微软风控认为「异常快」 | 低 | 人工输入天然有人类延迟 |
-| 诊断截图拍到验证码页 | 中 | 现有逻辑对登录域已省略截图；`error.txt` 再做一次数字遮蔽 |
+| 风险                        | 等级 | 说明与缓解                                                |
+| --------------------------- | ---- | --------------------------------------------------------- |
+| 新增「可注入凭据」的入口    | 高   | 默认关闭；仅控制接口鉴权后可提交；绑定账号与单次 id；限流 |
+| 集群三跳死锁                | 中   | 每跳都有超时；worker 退出清理路由；prompt 只等一次        |
+| 等待期间页面跳转/超时       | 中   | 恢复后重新识别状态；不依赖等待前的 DOM 快照               |
+| 用户不在电脑旁，白等 3 分钟 | 中   | 面板声音/标题闪烁；超时上限可配；也可只对白名单账号启用   |
+| 微软风控认为「异常快」      | 低   | 人工输入天然有人类延迟                                    |
+| 诊断截图拍到验证码页        | 中   | 现有逻辑对登录域已省略截图；`error.txt` 再做一次数字遮蔽  |
 
 ## 10. 验收
 
@@ -195,13 +195,13 @@ export interface CodeInputProvider {
 
 ## 11. 工作量
 
-| 阶段 | 内容 | 预估 |
-| --- | --- | --- |
-| P0 | broker + 路由 + SSE + 一个假登录页打通 | 1.5 天 |
-| P1 | TOTP 无密钥路径接入 | 1 天 |
-| P2 | 邮箱验证码路径接入（含重发冷却提示） | 0.5 天 |
-| P3 | 面板对话框 + 提醒 | 2 天 |
-| P4 | 安全加固（TLS/限流/遮蔽）+ 测试与文档 | 1.5 天 |
+| 阶段 | 内容                                   | 预估   |
+| ---- | -------------------------------------- | ------ |
+| P0   | broker + 路由 + SSE + 一个假登录页打通 | 1.5 天 |
+| P1   | TOTP 无密钥路径接入                    | 1 天   |
+| P2   | 邮箱验证码路径接入（含重发冷却提示）   | 0.5 天 |
+| P3   | 面板对话框 + 提醒                      | 2 天   |
+| P4   | 安全加固（TLS/限流/遮蔽）+ 测试与文档  | 1.5 天 |
 
 合计约 6.5 人日，其中 P0 结束即可判断方案是否成立。
 
@@ -211,26 +211,26 @@ export interface CodeInputProvider {
 
 **已实现**
 
-| 位置 | 内容 |
-| --- | --- |
-| `src/control-api/promptBroker.js` | 内存队列、TTL、一次性 id、3 次尝试、20 次/分钟限流、`clearAll` |
-| `src/control-api/routes/prompts.js` | `GET /prompts`、`POST /prompts/:id`（submit / cancel） |
-| `src/control-api/eventStream.js` | 新增 `prompt`、`prompt-cleared` 事件 |
-| `src/control-api/processManager.js` | 接收 `__promptRequest`、回传 `__promptReply`；运行结束统一取消 |
-| `src/core/RunCoordinator.ts` | 集群三跳转发（worker → 主进程 → 控制接口） |
-| `src/browser/auth/methods/LoginUtils.ts` | `canRequestPanelCode()` / `requestPanelCode()`，只走 `process.send` |
-| `Totp2FALogin.ts` | **有 `totpSecret` 时仍自动算码**；只有没密钥才问面板，最多 3 次 |
-| `Login.ts` | `OTP_CODE_ENTRY`：先自动算 TOTP（若配了密钥），被拒才面板输邮箱码，再退回「换登录方式」 |
+| 位置                                     | 内容                                                                                    |
+| ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| `src/control-api/promptBroker.js`        | 内存队列、TTL、一次性 id、3 次尝试、20 次/分钟限流、`clearAll`                          |
+| `src/control-api/routes/prompts.js`      | `GET /prompts`、`POST /prompts/:id`（submit / cancel）                                  |
+| `src/control-api/eventStream.js`         | 新增 `prompt`、`prompt-cleared` 事件                                                    |
+| `src/control-api/processManager.js`      | 接收 `__promptRequest`、回传 `__promptReply`；运行结束统一取消                          |
+| `src/core/RunCoordinator.ts`             | 集群三跳转发（worker → 主进程 → 控制接口）                                              |
+| `src/browser/auth/methods/LoginUtils.ts` | `canRequestPanelCode()` / `requestPanelCode()`，只走 `process.send`                     |
+| `Totp2FALogin.ts`                        | **有 `totpSecret` 时仍自动算码**；只有没密钥才问面板，最多 3 次                         |
+| `Login.ts`                               | `OTP_CODE_ENTRY`：先自动算 TOTP（若配了密钥），被拒才面板输邮箱码，再退回「换登录方式」 |
 
 **开关与参数（环境变量，不进 config.json）**
 
-| 变量 | 默认 | 说明 |
-| --- | --- | --- |
-| `PROMPT_INPUT_ENABLED` | 未设置（开启） | 设 `false` 关闭，恢复 ch.10 行为（直接失败） |
-| 面板在线数 | `?viewers=N` | 面板每次连 `/events` 都带上「当前打开的浏览器页数」，0 才算没人在看；缺省按 1 计 |
-| `experimental.promptWaitMode` | `panel-offline-fast-fail` | `always`：不管面板是否在线都等满 `API_PROMPT_TIMEOUT`；`panel-offline-fast-fail`：面板不在线 10 秒失败 |
-| `experimental.promptInputAccounts` | `[]` | 允许弹窗的账号邮箱白名单；空数组 = 所有账号 |
-| `API_PROMPT_TIMEOUT` | `180` | 秒；控制接口等待面板回填的上限，范围 15–3600 |
+| 变量                               | 默认                      | 说明                                                                                                   |
+| ---------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `PROMPT_INPUT_ENABLED`             | 未设置（开启）            | 设 `false` 关闭，恢复 ch.10 行为（直接失败）                                                           |
+| 面板在线数                         | `?viewers=N`              | 面板每次连 `/events` 都带上「当前打开的浏览器页数」，0 才算没人在看；缺省按 1 计                       |
+| `experimental.promptWaitMode`      | `panel-offline-fast-fail` | `always`：不管面板是否在线都等满 `API_PROMPT_TIMEOUT`；`panel-offline-fast-fail`：面板不在线 10 秒失败 |
+| `experimental.promptInputAccounts` | `[]`                      | 允许弹窗的账号邮箱白名单；空数组 = 所有账号                                                            |
+| `API_PROMPT_TIMEOUT`               | `180`                     | 秒；控制接口等待面板回填的上限，范围 15–3600                                                           |
 
 没有 `process.send`（例如直接 `npm start`、TTY 手跑）时一律不可用，行为与之前一致。
 

@@ -16,7 +16,13 @@ test('人工干预通知按等待模式给出不同的超时说明', { skip: !ha
 
     // 面板离线快速失败：10 秒，并说明是无人值守场景
     const email = buildInterventionNotice(
-        { kind: 'email', account: 'zp***@outlook.com', platform: 'desktop', waitMode: 'panel-offline-fast-fail', timeoutSeconds: 180 },
+        {
+            kind: 'email',
+            account: 'zp***@outlook.com',
+            platform: 'desktop',
+            waitMode: 'panel-offline-fast-fail',
+            timeoutSeconds: 180
+        },
         { dashboardUrl: 'http://192.168.1.10:8890' }
     )
     assert.match(email, /需要手动完成一次验证码验证/)
@@ -56,7 +62,11 @@ test('英文文案跟随 locale，标题与字段都是英文', { skip: !hasDist
 test('纯文本版不含裸露的 Markdown 加粗标记', { skip: !hasDist && '需要先 npm run build' }, async () => {
     const { buildInterventionNoticePlain } = await import('../dist/control-api/interventionNotice.js')
     const zh = buildInterventionNoticePlain({
-        kind: 'email', account: 'zp***@outlook.com', platform: 'desktop', waitMode: 'always', timeoutSeconds: 180
+        kind: 'email',
+        account: 'zp***@outlook.com',
+        platform: 'desktop',
+        waitMode: 'always',
+        timeoutSeconds: 180
     })
     assert.ok(!/\*\*[^*]+\*\*/.test(zh), '纯文本不应出现 **加粗** 标记')
     assert.ok(!/^- \*\*/m.test(zh), '纯文本不应出现 - ** 列表标记')

@@ -55,8 +55,7 @@ function noticeFields(prompt, { dashboardUrl, locale } = /** @type {NoticeOption
     const platform = t.platform[prompt?.platform === 'mobile' ? 'mobile' : 'desktop']
     const waitMode = prompt?.waitMode === 'always' ? 'always' : 'panel-offline-fast-fail'
     const seconds = Math.max(1, Math.round(Number(prompt?.timeoutSeconds) || 180))
-    const timeout =
-        waitMode === 'panel-offline-fast-fail' ? t.timeoutFast : t.timeoutAlways(seconds)
+    const timeout = waitMode === 'panel-offline-fast-fail' ? t.timeoutFast : t.timeoutAlways(seconds)
     const dashboard = dashboardUrl ? t.dashWrap.replace('{url}', dashboardUrl) : ''
     return {
         title: t.title,

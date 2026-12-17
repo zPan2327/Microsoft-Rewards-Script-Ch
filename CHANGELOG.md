@@ -5,6 +5,29 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.12] - 2026-12-17
+
+主题：**推送通知文案跟随面板语言中英切换，并修复 CI 遗留检查**。
+
+配套面板请同步升级到
+[rewards-dashboard-i18n `v2.2.0-i18n.14`](https://github.com/zPan2327/rewards-dashboard-i18n/releases)，
+两侧同时升级后推送语言才会跟随面板右上角语言。
+
+### 新增
+
+- 推送通知中英双语：控制接口事件流识别面板上报的 `?locale=`，变化时经环境变量与 IPC 实时同步给
+  脚本进程及集群 worker；中文界面调用与面板一致的日志词典（`scripts/lib/i18n/`）生成中文推送标题与正文，
+  英文界面保持英文原文。
+- 中文摘要（`*-摘要`）仅中文界面推送，英文界面跳过，与面板展示逻辑一致。
+- 新增 `test/push-i18n.test.cjs`、`test/event-stream-locale.test.cjs` 覆盖语言切换与摘要筛选。
+
+### 修复（CI）
+
+- `config.example.json` 补齐 `experimental.promptInputAccounts`、`experimental.promptWaitMode`、
+  `webhook.notifyHumanPrompt`，`Config schema check` 不再告警。
+- 格式化 4 个遗留文件（`docs/design/panel-code-input.md`、`src/config/Validator.ts`、
+  `src/control-api/interventionNotice.js`、`test/intervention-notice.test.cjs`），`format:check` 通过。
+
 ## [5.0.0-ch.11] - 2026-12-17
 
 主题：**正式版：面板人工输入验证码转正，并修复中国网络下 API 搜索被误判离开 Bing 会话（Issue #4）**。
