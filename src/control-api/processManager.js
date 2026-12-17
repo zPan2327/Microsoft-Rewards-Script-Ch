@@ -75,6 +75,8 @@ export class ProcessManager extends EventEmitter {
         this._killTimer = null
         this._finalized = false
         this.promptBroker = null
+        /** 面板右上角语言：zh-CN / en，供运行进程生成推送文案 */
+        this.dashboardLocale = 'zh-CN'
         this._restarting = false
         this._shuttingDown = false
     }
@@ -190,6 +192,12 @@ export class ProcessManager extends EventEmitter {
             if (this.state === 'starting') this.state = 'running'
             this._controllerLog('info', `Run started (pid ${this.pid}).`)
             this._emitStatus('running')
+            // 环境变量已有初值；这里再补一条，避免语言恰好在上次 spawn 后变化
+            try {
+                child.send({ __dashboardLocale: this.dashboardLocale })
+            } catch {
+                // 忽略：子进程可能已退出
+            }
         })
 
         child.on('message', message => {
@@ -441,6 +449,7 @@ export class ProcessManager extends EventEmitter {
     _resolveEnv(envOverride) {
         const env = {
             ...process.env,
+            DASHBOARD_LOCALE: this.dashboardLocale,
             FORCE_COLOR: '0',
             NO_COLOR: '1',
             REWARDS_CONTROL_EVENTS: '1',
@@ -573,6 +582,24 @@ export class ProcessManager extends EventEmitter {
     /** @param {ReturnType<import('./promptBroker.js').createPromptBroker>} broker */
     attachPromptBroker(broker) {
         this.promptBroker = broker
+    }
+
+    /**
+     * 面板语言变化：保存给下次 spawn，并实时通知当前运行中的脚本子进程。
+     * 推送文案与人工干预通知都按这个值选语言。
+     * @param {unknown} locale
+     */
+    setDashboardLocale(locale) {
+        const next = locale === 'en' ? 'en' : 'zh-CN'
+        if (next === this.dashboardLocale) return
+        this.dashboardLocale = next
+        const child = this.child
+        if (!child || !child.connected) return
+        try {
+            child.send({ __dashboardLocale: next })
+        } catch {
+            // 子进程已退出，丢弃即可（下次 spawn 会带上新环境变量）
+        }
     }
 
     /**

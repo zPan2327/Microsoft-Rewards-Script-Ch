@@ -8,6 +8,7 @@ import { sanitizeLogMessage } from './LogMessage'
 import { resolveLogColor, type LogColor } from './LogStyle'
 import { formatLogLine, writeConsoleLog } from '../../scripts/lib/logging.cjs'
 import { eventLogLevel } from './LogLevel'
+import { buildPushContent } from './PushI18n'
 
 type LogContext = Pick<
     BotContext,
@@ -117,10 +118,6 @@ export class Logger {
         const webhookAllowed = this.passesFilter(config.webhook.webhookLogFilter, level, cleanMsg)
         const logColor = resolveLogColor(level, data, color)
 
-        // 摘要类日志推送时只发正文：`[时间] [MAIN] [INFO] MAIN [RUN-END-摘要]` 这种前缀
-        // 对通知没有意义，反而会把多行摘要挤得看不清。
-        const pushContent = PUSH_BARE_TITLES.has(title) ? formatted : cleanMsg
-
         const machineChannel = emitControlEvent({
             ts: now,
             user: userName,
@@ -147,10 +144,24 @@ export class Logger {
         )
         if (!hasWebhook) return
 
+        // 推送文案跟随面板右上角语言：zh-CN 用面板同款词典汉化，en 保持英文原文。
+        // 摘要类日志（`*-摘要`）只推正文；英文界面下跳过中文摘要。
+        const push = buildPushContent({
+            ts: now,
+            user: userName,
+            level,
+            platform: platformText(isMobile),
+            title,
+            message: formatted,
+            englishLine: cleanMsg,
+            bare: PUSH_BARE_TITLES.has(title)
+        })
+        if (push.skip) return
+
         if (cluster.isPrimary) {
-            void sendNotifications(config.webhook, pushContent, level, logColor)
+            void sendNotifications(config.webhook, push.content, level, logColor)
         } else {
-            process.send?.({ __ipcLog: { content: pushContent, level, color: logColor } })
+            process.send?.({ __ipcLog: { content: push.content, level, color: logColor } })
         }
     }
 

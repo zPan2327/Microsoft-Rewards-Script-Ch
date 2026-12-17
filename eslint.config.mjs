@@ -42,5 +42,14 @@ export default defineConfig(
         }
     },
 
+    {
+        // 面板词典的离线副本：原样保留词条（允许重复键与全角空格）
+        files: ['scripts/lib/i18n/**/*.cjs'],
+        rules: {
+            'no-dupe-keys': 'off',
+            'no-irregular-whitespace': 'off'
+        }
+    },
+
     prettier
 )

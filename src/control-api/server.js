@@ -167,7 +167,11 @@ pm.on('log', entry => {
     else process.stdout.write(line)
 })
 
-const handleEventStream = createEventStream(pm, LOG_BUFFER)
+const handleEventStream = createEventStream(pm, LOG_BUFFER, {
+    // 面板右上角切换语言后，经 SSE 上报到这里；同步给脚本子进程，让日志推送文案也跟随
+    onLocaleChange: locale => pm.setDashboardLocale(locale)
+})
+pm.setDashboardLocale(handleEventStream.locale())
 prompts.setAudience(() => handleEventStream.viewerCount() > 0)
 const authorize = createAccessControl({ token: TOKEN, corsOrigin: CORS_ORIGIN })
 const monitoring = createMonitoringRoutes({

@@ -8,8 +8,8 @@ const MAX_QUEUED_BYTES = 1024 * 1024
 const DRAIN_TIMEOUT_MS = 60000
 const SUPPORTED_LOCALES = new Set(['zh-CN', 'en'])
 
-/** @param {StreamSource} source @param {number} logBufferSize */
-export function createEventStream(source, logBufferSize) {
+/** @param {StreamSource} source @param {number} logBufferSize @param {{ onLocaleChange?: (locale: string) => void }} [options] */
+export function createEventStream(source, logBufferSize, { onLocaleChange } = {}) {
     let clients = 0
     // 每个 SSE 连接携带面板里"真正在看"的浏览器数（?viewers=N，缺省视为 1）
     /** @type {Map<import('node:http').ServerResponse, number>} */
@@ -17,6 +17,16 @@ export function createEventStream(source, logBufferSize) {
     // 面板把右上角选中的语言透传过来（?locale=）。$locale 是最近一次上报值，
     // 面板离线时用它兜底，避免通知语言突然跳回默认。
     let lastLocale = 'zh-CN'
+    /** 语言变化时通知上层（运行进程推送文案也要跟随面板语言） @param {unknown} next */
+    const applyLocale = next => {
+        if (typeof next !== 'string' || !SUPPORTED_LOCALES.has(next) || next === lastLocale) return
+        lastLocale = next
+        try {
+            onLocaleChange?.(next)
+        } catch {
+            // 回调失败不影响事件流
+        }
+    }
     /** @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res @param {URL} url */
     const handler = (req, res, url) => {
         if (clients >= MAX_CLIENTS) return sendJson(res, 503, { error: 'Too many event streams; retry later.' })
@@ -25,7 +35,7 @@ export function createEventStream(source, logBufferSize) {
         const declaredViewers = rawViewers == null ? 1 : Number(rawViewers)
         viewersByClient.set(res, Number.isFinite(declaredViewers) && declaredViewers >= 0 ? declaredViewers : 1)
         const declaredLocale = url.searchParams.get('locale')
-        if (declaredLocale && SUPPORTED_LOCALES.has(declaredLocale)) lastLocale = declaredLocale
+        if (declaredLocale) applyLocale(declaredLocale)
         let closed = false
         let blocked = false
         let queuedBytes = 0

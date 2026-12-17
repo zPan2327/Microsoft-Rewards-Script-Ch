@@ -1,0 +1,1020 @@
+/**
+ * 机器人端（Microsoft-Rewards-Script-Ch）日志与错误文案的中文对照。
+ *
+ * 这份清单是**从源码抽取**的，不是从运行日志里一条条补的：
+ *   1. `logger.info/warn/error/debug(..., TAG, '...')` 的首个字符串参数
+ *   2. `throw new Error('...')` 的字符串
+ * 覆盖 src/ 下 218 个文件里 401 条日志模板、129 条错误串；
+ * 这里保留的是尚未被 logMessages / runtimeErrors 覆盖的部分。
+ *
+ * 占位符沿用 logMessages 的约定：
+ *   {n} 数字（含小数）　{s} 单个非空白 token　{rest} 行尾剩余内容
+ *
+ * 机器人升级后重新执行抽取脚本即可得到"新增/变更"清单，不用再靠人工报障。
+ */
+
+/** 日志正文前缀短语。 */
+const LOG_PHRASES = [
+    // ── 登录 / 认证 ──────────────────────────────────────────────
+    ['Continuing with primary sign-in method', '继续使用首选登录方式'],
+    ['Could not continue with primary sign-in method', '无法继续使用首选登录方式'],
+    ['Could not open alternative sign-in methods', '无法打开其他登录方式'],
+    ['Could not select password sign-in method', '无法选择密码登录方式'],
+    ['Could not select email-code sign-in method', '无法选择邮箱验证码登录方式'],
+    ['Could not select Microsoft Authenticator', '无法选择 Microsoft Authenticator'],
+    ['Could not send Microsoft Authenticator request', '无法发送 Microsoft Authenticator 请求'],
+    ['Could not accept KMSI prompt', '无法接受「保持登录」提示'],
+    ['Could not skip Passkey prompt', '无法跳过 Passkey 提示'],
+    ['Could not verify Bing session', '无法验证 Bing 会话'],
+    ['Could not verify Rewards RewardsDashboard, assuming login valid', '无法验证奖励面板，按已登录处理'],
+    ['Could not retrieve displayed number', '无法读取页面上显示的数字'],
+    [
+        'Could not resolve the OAuth code - token-based activities will be skipped this run',
+        '无法获取 OAuth 授权码，本次运行将跳过基于令牌的活动'
+    ],
+    ['Code login authentication requested', '已发起验证码登录'],
+    ['Code response received; checking next sign-in state', '已收到验证码响应，检查下一步登录状态'],
+    ['Sending Microsoft Authenticator request', '正在发送 Microsoft Authenticator 请求'],
+    ['Selecting email-code sign-in', '选择邮箱验证码登录'],
+    ['Sign-in method picker opened', '已打开登录方式选择页'],
+    ['Password sign-in is available; selecting it', '可以使用密码登录，正在选择'],
+    ['Password sign-in option selected', '已选择密码登录'],
+    [
+        'Password input detected but no password is configured; returning to sign-in methods',
+        '检测到密码输入框，但未配置密码，返回登录方式选择'
+    ],
+    ['Email accepted, verification code sent', '邮箱已接受，验证码已发送'],
+    ['Email verification challenge detected, awaiting email address', '检测到邮箱验证，等待输入邮箱地址'],
+    ['Email verification input detected', '已检测到邮箱验证输入框'],
+    ['Email verification input detected; checking alternatives', '已检测到邮箱验证输入框，检查其他方式'],
+    ['Email verification requires a configured password or interactive stdin', '邮箱验证需要已配置的密码或交互式输入'],
+    ['Email recovery authentication flow initiated', '已启动邮箱恢复登录流程'],
+    ['Recovery email handler completed successfully', '恢复邮箱处理完成'],
+    ['Recovery email input detected', '已检测到恢复邮箱输入框'],
+    ['Recovery email response received; checking next sign-in state', '已收到恢复邮箱响应，检查下一步登录状态'],
+    ['Recovery email submitted; waiting for response', '恢复邮箱已提交，等待响应'],
+    ['Recovery navigation completed; checking sign-in state', '恢复跳转已完成，检查登录状态'],
+    ['Filling recovery email', '正在填写恢复邮箱'],
+    ['Initiating recovery email handler', '正在启动恢复邮箱处理'],
+    ['Using configured recovery email', '使用已配置的恢复邮箱'],
+    ['Valid recovery email received from user', '已从用户处收到有效的恢复邮箱'],
+    ['Falling back to interactive email verification', '回退到交互式邮箱验证'],
+    ['Verification code submitted; waiting for response', '验证码已提交，等待响应'],
+    ['Verification email submitted; waiting for response', '验证邮件已提交，等待响应'],
+    [
+        'OTP code entry page detected; trying an available alternative sign-in method',
+        '检测到验证码输入页，尝试其他可用的登录方式'
+    ],
+    [
+        'OTP footer action did not leave the code-entry page; falling back to Back',
+        '验证码页底部操作未能离开该页，回退到「返回」'
+    ],
+    ['No usable alternative action found on OTP page', '验证码页未找到可用的其他操作'],
+    ['No usable email verification alternative found', '未找到可用的邮箱验证替代方式'],
+    [
+        'No supported non-interactive sign-in method is available; email-code fallback requires interactive stdin',
+        '没有可用的非交互式登录方式；邮箱验证码回退需要交互式输入'
+    ],
+    ['No supported sign-in method available', '没有可用的登录方式'],
+    ['No configured password and no way to return to sign-in methods', '未配置密码，且无法返回登录方式选择'],
+    ['No recovery email provided, will prompt user for input', '未提供恢复邮箱，将提示用户输入'],
+    ['Starting a fresh sign-in without saved cookies', '不使用已保存的 Cookie，开始全新登录'],
+    ['Approval request expired; sending retry {n}/{n}', '批准请求已过期，发起第 {n}/{n} 次重试'],
+    ['Approval timeout after {n} seconds!', '批准超时（{n} 秒）'],
+    ['TOTP 2FA authentication requested', '已发起 TOTP 双因素认证'],
+    ['TOTP 2FA authentication required', '需要 TOTP 双因素认证'],
+    ['TOTP 2FA handler completed successfully', 'TOTP 双因素认证处理完成'],
+    ['TOTP authentication completed successfully', 'TOTP 认证完成'],
+    ['TOTP authentication failed', 'TOTP 认证失败'],
+    ['TOTP failed', 'TOTP 失败'],
+    ['Filled TOTP input', '已填写 TOTP 输入框'],
+    ['No TOTP input field found', '未找到 TOTP 输入框'],
+    ['No TOTP secret provided, awaiting manual input', '未提供 TOTP 密钥，等待手动输入'],
+    ['Unable to fill TOTP input field', '无法填写 TOTP 输入框'],
+    ['Unable to retrieve email code destination', '无法获取验证码接收地址'],
+    ['Generated TOTP code from secret', '已根据密钥生成 TOTP 验证码'],
+    ['Login redirect is still in progress, waiting', '登录跳转仍在进行，等待中'],
+    ['Page changed after state detection; checking again', '检测到状态后页面发生变化，重新检查'],
+    ['Processing state', '处理状态'],
+    ['Current state', '当前状态'],
+    ['State transition', '状态流转'],
+    ['Unhandled state', '未处理的状态'],
+    ['Stuck in state', '卡在状态'],
+    ['Same state count', '相同状态计数'],
+    [
+        'Cookie consent banner remained visible after two dismissal attempts; page controls may be covered',
+        '两次尝试后 Cookie 同意横幅仍可见，页面控件可能被遮挡'
+    ],
+    ['Rewards welcome dialog remained visible after two dismissal attempts', '两次尝试后奖励欢迎对话框仍可见'],
+    ['Dismissed welcome dialog', '已关闭欢迎对话框'],
+    ['Dismissed', '已关闭'],
+    ['Document readiness timeout', '文档就绪超时'],
+    ['Bad page detected, reloading!', '检测到异常页面，正在重新加载'],
+    ['Media loading enabled during authentication', '登录过程中已启用媒体加载'],
+    ['Media loading disabled after authentication', '登录完成后已禁用媒体加载'],
+    ['Detected bundled engine', '已使用内置浏览器引擎'],
+    ['Starting attempt {n}/{n}', '开始第 {n}/{n} 次尝试'],
+
+    // ── 搜索 / 图片搜索 / China 热榜 ─────────────────────────────
+    ['Starting search loop', '开始搜索循环'],
+    ['Starting bonus searches', '开始额外搜索'],
+    ['Starting daily Visual Search', '开始每日图片搜索'],
+    ['Search report verification', '搜索上报校验'],
+    [
+        'Search baseline returned an older balance; keeping the experimental credit amount unverified',
+        '搜索基线返回了更早的余额，实验性计入的积分保持未验证'
+    ],
+    ['Finished search attempts without completing the activity', '搜索尝试结束，但活动未完成'],
+    ['Query queue exhausted, stopping', '查询队列已用尽，停止'],
+    ['Queue exhausted', '队列已用尽'],
+    ['Queue prepared', '队列已准备'],
+    ['Cluster exhausted', '聚类已用尽'],
+    ['Topic pool refilled', '主题池已补充'],
+    ['China hot topics ready', '中国热榜话题已就绪'],
+    ['Fetching China hot topics', '正在获取中国热榜话题'],
+    ['All {n} China hot sources failed', '全部 {n} 个中国热榜来源均失败'],
+    ['Using English query fallback', '使用英文查询作为回退'],
+    ['No main search topics available, skipping', '没有可用的主搜索话题，跳过'],
+    ['No search points to earn, skipping', '没有可获得的搜索积分，跳过'],
+    ['No eligible incomplete punchcards', '没有符合条件的未完成打卡'],
+    ['No confirmed progress for {n} searches in a row, stopping', '连续 {n} 次搜索均无确认进度，停止'],
+    ['Visual Search attempt {n}/{n}', '图片搜索第 {n}/{n} 次尝试'],
+    ['Activating visual search', '正在激活图片搜索'],
+    ['Activated visual search', '已激活图片搜索'],
+    ['Activated activity', '已激活活动'],
+    ['Activation failed', '激活失败'],
+    ['Skipping activation', '跳过激活'],
+    [
+        'Submitting rendered Visual Search URL and waiting for Bing to open the result',
+        '提交图片搜索地址，等待 Bing 打开结果'
+    ],
+    ['The rendered image-URL field did not submit a Visual Search result', '页面上的图片地址输入框未提交搜索结果'],
+    ['Rendered image-URL field did not appear after clicking Visual Search', '点击图片搜索后未出现图片地址输入框'],
+    ['Rendered image-URL field was empty after filling it', '填写后图片地址输入框仍为空'],
+    [
+        'Rendered Bing feed thumbnail URL was unavailable - using the static Visual Search seed',
+        '未取到 Bing 信息流缩略图地址，使用静态图片搜索种子'
+    ],
+    [
+        'Enter did not navigate yet; clicking the rendered Visual Search submit control',
+        '回车未跳转，改为点击页面上的图片搜索提交按钮'
+    ],
+    [
+        'No separate Visual Search submit control was visible; waiting for the Enter submission',
+        '未看到独立的图片搜索提交按钮，等待回车提交'
+    ],
+    [
+        'Visual Search dialog did not open; retrying the camera button after initialization',
+        '图片搜索对话框未打开，初始化后重试相机按钮'
+    ],
+    [
+        'Visual Search submission did not reach a result page before the navigation timeout',
+        '图片搜索提交在超时前未到达结果页'
+    ],
+    [
+        'Visual-search seed pool exhausted for this attempt; it will be refreshed before retrying',
+        '本次图片搜索种子已用尽，重试前会刷新'
+    ],
+    [
+        'Desktop page is unavailable - cannot use the rendered Visual Search control',
+        '桌面页面不可用，无法使用页面上的图片搜索控件'
+    ],
+    [
+        'Desktop dashboard fetch failed - falling back to the earlier dashboard read',
+        '桌面面板抓取失败，回退到先前读取的结果'
+    ],
+    [
+        'No visual-search activation metadata present in the streak model or generic offers across the current, desktop, or cached mobile Rewards snapshots',
+        '当前快照、桌面快照与缓存的移动快照中都没有图片搜索激活信息'
+    ],
+    ['No search-multiplier perk present on the dashboard', '面板中未发现搜索加成活动'],
+    ['Bing Search Streak confirmed complete for today', '今日 Bing 搜索连续任务已确认完成'],
+    [
+        'Bing Search Streak is already completed today; skipping the API search',
+        '今日 Bing 搜索连续任务已完成，跳过接口搜索'
+    ],
+    [
+        'Streak is present but not enabled - searches will not register until it is switched on',
+        '连续任务存在但未启用，开启前搜索不会计入'
+    ],
+    ['Completed API offer', '已完成接口活动'],
+    ['API offer was not confirmed', '接口活动未确认'],
+    ['One API search attempted; today', '已尝试 1 次接口搜索'],
+
+    // ── 奖励 / 活动 / 任务 ───────────────────────────────────────
+    ['Acquiring rewards context', '获取奖励上下文'],
+    ['Failed to acquire rewards context', '获取奖励上下文失败'],
+    ['Already completed today', '今日已完成'],
+    ['Found activity type', '已找到活动类型'],
+    ['Solving', '正在处理'],
+    ['Started solving', '开始处理'],
+    ['Error solving quest', '处理任务出错'],
+    ['Error while solving activity', '处理活动时出错'],
+    ['Finished processing', '处理完成'],
+    ['Finished processing quests', '任务处理完成'],
+    ['No actionable quests', '没有可执行的任务'],
+    ['No eligible pending', '没有符合条件待处理的活动'],
+    ['No actionable children for', '没有可操作的子项'],
+    ['No Daily Check-In promotion is available; skipping', '没有可用的每日签到活动，跳过'],
+    ['No Read to Earn promotion is available; skipping', '没有可用的「阅读赚取」活动，跳过'],
+    ['Reward is ready for manual redemption', '奖励可手动兑换'],
+    ['Reward for', '奖励'],
+    ['Quest page unavailable for', '任务页面不可用'],
+    ['Failed fetching quest page for', '任务页面抓取失败'],
+    [
+        'No unused MSN feed article card was available; falling back to the app API',
+        '没有未使用的 MSN 信息流文章卡片，回退到应用接口'
+    ],
+    ['MSN feed article could not be read; trying the app API instead', 'MSN 信息流文章无法阅读，改用应用接口'],
+    ['Could not refresh Read to Earn immediately after browser read', '浏览器阅读后无法立即刷新「阅读赚取」'],
+    [
+        'Foreground activities finished; waiting for the background Edge browsing activity',
+        '前台活动已完成，等待后台 Edge 浏览活动'
+    ],
+    ['Step click failed; refreshing its state', '步骤点击失败，正在刷新状态'],
+    ['Starting bonus searches', '开始额外搜索'],
+    ['Bing reported', 'Bing 已上报'],
+    ['API mode', '接口模式'],
+    ['Rewards build', '奖励构建版本'],
+    ['Parallel HTTP work', '并行 HTTP 任务'],
+    ['Category group', '类目分组'],
+    ['Quest', '任务'],
+    ['Quest points', '任务积分'],
+    [
+        'chunks found - page may not be an RSC render or markup changed',
+        '未找到数据块，页面可能不是 RSC 渲染或结构已变化'
+    ],
+    ['Account state empty - membership/header objects not found in payload', '账号状态为空：响应中未找到会员/头部对象'],
+    ['Account error', '账号错误'],
+    ['Page message', '页面消息'],
+    ['Error from page', '页面报错'],
+    [
+        'Page snapshot empty - neither /earn nor /dashboard rendered a usable RSC payload',
+        '页面快照为空：/earn 与 /dashboard 均未渲染出可用的数据'
+    ],
+
+    // ── 运行 / 进程 / 会话 ──────────────────────────────────────
+    ['Primary process started', '主进程已启动'],
+    ['Worker spawned', '工作进程已启动'],
+    ['Worker {n} received {n} accounts.', '工作进程 {n} 收到 {n} 个账号'],
+    ['Worker {n} disconnected', '工作进程 {n} 已断开连接'],
+    ['Worker {n} exit', '工作进程 {n} 退出'],
+    ['Shutdown encountered an error, but process exiting.', '关闭时出错，但进程正在退出'],
+    ['Creating login sessions', '正在创建登录会话'],
+    ['Could not refresh the', '无法刷新'],
+    ['Skipping', '跳过'],
+    ['Skip', '跳过'],
+    ['Skipped activity', '已跳过活动'],
+    ['Browser launch failed', '浏览器启动失败'],
+    ['Browser page unavailable', '浏览器页面不可用'],
+    ['Browser page unavailable for activation', '浏览器页面不可用，无法激活'],
+    [
+        'Browser read was verified but the offer could not be refreshed; using API fallback to reconcile state',
+        '浏览器阅读已验证，但活动无法刷新，改用接口回退核对状态'
+    ],
+    ['Claimable bonus resolved from API fallback', '已从接口回退解析出可领取奖励积分'],
+    [
+        'No point-claim banner in {s} data; treating claimable as 0',
+        '用户数据中未提供积分领取横幅（来源={s}），按可领取积分 0 处理'
+    ],
+    ['OAuth code not resolved', '未能获取 OAuth 授权码'],
+    ['retrying after a short wait', '短暂等待后重试'],
+    ['App data read failed, retrying', '应用数据读取失败，正在重试'],
+    ['App data unavailable; skipping app activities', '应用数据不可用，跳过应用活动'],
+    ['token rejected', '令牌被拒绝'],
+    ['Claimable bonus API fallback unavailable', '接口回退解析可领取奖励积分失败'],
+    [
+        'TLS certificate verification is disabled by proxy.ignoreCertificateErrors',
+        '已按 proxy.ignoreCertificateErrors 关闭 TLS 证书校验'
+    ],
+    ['Microsoft profile returned an invalid country; retaining', '微软账号资料返回了无效国家/地区，保留原值'],
+
+    // ── 通用模板（状态行、跳过原因、页面消息等）──────────────────
+    // 注意：`Skip {s}: {rest}` / `Skipping {s}: {rest}` / `Skipping activation: {rest}`
+    // 这些兜底模板必须放在具体原因之后（见文件末尾），否则会把
+    // 「跳过 XX：具体原因」整条吞掉，让后面的专用译文永远命中不到。
+    ['Dismissed: {rest}', '已关闭：{rest}'],
+    ['Current state: {state}', '当前状态：{state}'],
+    ['Processing state: {state}', '处理状态：{state}'],
+    ['Unhandled state: {state}, continuing', '未处理的状态：{state}，继续'],
+    ['Unhandled state: {state}', '未处理的状态：{state}'],
+    ['State transition: {state} → {state}', '状态流转：{state} → {state}'],
+    ['State check iteration {n}/{n}', '登录状态检查 {n}/{n}'],
+    ['Visual Search attempt {n}/{n}', '图片搜索第 {n}/{n} 次尝试'],
+    ['Starting attempt {n}/{n}', '开始第 {n}/{n} 次尝试'],
+    ['Approval timeout after {n} seconds!', '批准超时（{n} 秒）'],
+    ['No confirmed progress for {n} searches in a row, stopping', '连续 {n} 次搜索均无确认进度，停止'],
+    [
+        'Explore on Bing remains incomplete after {n}/{n} attempts; leaving it for the next run',
+        '「在 Bing 探索」在 {n}/{n} 次尝试后仍未完成，留待下次运行'
+    ],
+    ['No IG for query={rest}', '查询 {rest} 没有 IG 数据'],
+    ['No IG returned for query={rest}', '查询 {rest} 未返回 IG 数据'],
+    ['Unknown RSS feed {rest}', '未知的 RSS 订阅：{rest}'],
+    ['Unknown RSS site {rest}', '未知的 RSS 站点：{rest}'],
+    ['Page message: {rest}', '页面消息：{rest}'],
+    ['Error from page: {rest}', '页面报错：{rest}'],
+    ['TOTP failed: {rest}', 'TOTP 失败：{rest}'],
+    ['Browser launch failed: {rest}', '浏览器启动失败：{rest}'],
+    ['Document readiness timeout: {rest}', '文档就绪超时：{rest}'],
+    ['Could not refresh the {rest}', '无法刷新 {rest}'],
+    ['{s} clicked', '已点击 {s}'],
+    ['Checking today', '检查今日数据'],
+    ['Mobile skipped: no remaining tasks, mobile searches or app work', '跳过移动端：没有剩余任务、移动搜索或应用任务'],
+    ['Skip {s}: multi-day search task', '跳过 {s}：多日搜索任务'],
+    ['Skip {s}: already attempted in another browser context', '跳过 {s}：已在其他浏览器上下文尝试'],
+    ['Skipping {s}: awards no points and skipNonPointTasks=true', '跳过 {s}：不奖励积分且 skipNonPointTasks=true'],
+    ['Skipping {s}: browser page unavailable', '跳过 {s}：浏览器页面不可用'],
+    ['Skipping {s}: no live hash for the activation offer', '跳过 {s}：激活活动没有有效的 hash'],
+    ['Skipping {s}: no live hash on quest child', '跳过 {s}：任务子项没有有效的 hash'],
+    [
+        'Read report request failed; checking whether Microsoft still credited it',
+        '阅读上报请求失败，检查微软是否仍已计入'
+    ],
+    ['{s}; closing sessions and flushing output', '{s}；正在关闭会话并刷新输出'],
+    [
+        'Parallel HTTP work: desktop searches while mobile runs app tasks and searches; browsers are closed first',
+        '并行 HTTP 任务：移动端执行应用任务与搜索时桌面端同时搜索；浏览器先关闭'
+    ],
+    [
+        'edgeBrowsing enabled - runs only on the desktop session, in the background after desktop sign-in, in both Rewards modes.',
+        '已启用 Edge 浏览：仅在桌面会话中运行，桌面登录后在后台执行，两种奖励模式都适用'
+    ],
+    [
+        'reportActivity response body became unavailable after navigation; keeping the acknowledgement',
+        '跳转后活动上报的响应体已不可用，保留已有确认'
+    ],
+
+    // ── 最后一批：具体错误与零散日志 ───────────────────────────
+    ['/earn unavailable - cannot list quests', '/earn 不可用，无法列出任务'],
+    ['Account error: {rest}', '账号错误：{rest}'],
+    ['Failed to acquire rewards context: {rest}', '获取奖励上下文失败：{rest}'],
+    ['Same state count: {rest}', '相同状态计数：{rest}'],
+    ['No IG for query=', '查询没有 IG 数据'],
+    ['No IG returned for query=', '查询未返回 IG 数据'],
+    ['Page message:', '页面消息'],
+    ['Error from page:', '页面报错'],
+    [
+        'No __next_f flight chunks found - page may not be an RSC render or markup changed',
+        '未找到 __next_f 数据块，页面可能不是 RSC 渲染或结构已变化'
+    ],
+    [
+        'No rendered Bing feed thumbnail URL was available - using the static Visual Search seed',
+        '未取到 Bing 信息流缩略图地址，改用静态图片搜索种子'
+    ],
+    ['No supported sign-in method available', '没有可用的登录方式'],
+    ['MSN browser read credit is not confirmed', 'MSN 浏览器阅读是否计入尚未确认'],
+    ['Microsoft profile returned an invalid country; retaining', '微软账号资料返回了无效国家/地区，保留原值'],
+    ['Parallel HTTP work', '并行 HTTP 任务'],
+    ['Rendered', '已渲染'],
+    ["Search activity couldn't start", '搜索活动无法开始'],
+    ['Token exchange failed', '令牌交换失败'],
+
+    // ── 活动 / 页面流程日志（源码抽取补全）───────────────────────
+    ['Claim control processed', '已处理领取控制'],
+    ['Completed /earn fallback', '已完成 /earn 回退'],
+    ['Completed /earn fallback after flyout pass failed', '浮出面板轮次失败后已完成 /earn 回退'],
+    ['Completed AppReward', '已完成应用奖励'],
+    ['Completed ClaimBonusPoints', '已完成领取奖励积分'],
+    ['Completed Daily Check-In', '已完成每日签到'],
+    ['Completed UrlReward', '已完成 URL 奖励'],
+    ['Completed browser card', '已完成浏览器卡片'],
+    ['Completed earn and flyout', '已完成赚取与浮出面板'],
+    ['Completed flyout and earn', '已完成浮出面板与赚取'],
+    ['Daily Check-In completed', '每日签到已完成'],
+    ['Daily visual search done', '每日图片搜索已完成'],
+    ['Daily visual search registered', '已登记每日图片搜索'],
+    ['Edge browsing', 'Edge 浏览'],
+    ['Edge browsing progress', 'Edge 浏览进度'],
+    ['Experimental API search', '实验性接口搜索'],
+    ['MSN article', 'MSN 文章'],
+    ['No points gained', '未获得积分'],
+    ['Nothing claimed', '未领取任何奖励'],
+    ['Punchcard data', '打卡卡片数据'],
+    ['Punchcard reward claim', '打卡卡片奖励领取'],
+    ['Quest processed', '已处理任务'],
+    ['Read article', '阅读文章'],
+    ['Refreshing flyout', '正在刷新浮出面板'],
+    ['Rendered Bing Rewards flyout', '已渲染 Bing 奖励浮出面板'],
+    ['Rendered Rewards dashboard', '已渲染奖励面板'],
+    ['Rendered Rewards earn page', '已渲染奖励赚取页面'],
+    ['Reported child', '已上报子项'],
+    ['Reward claimed', '已领取奖励'],
+    ['SearchOnBing activity completed', 'Bing 搜索活动已完成'],
+    ['Starting /earn', '开始 /earn'],
+    ['Starting flyout', '开始浮出面板'],
+    ['UrlReward credited', 'URL 奖励已计入'],
+    ['Waiting for page response', '等待页面响应']
+]
+
+// ── 第 7 批：按实机日志逐条补齐（ch.10） ─────────────────────────
+// 来源：tpc188 反馈的登录/搜索/任务日志 + 源码抽取后仍未被覆盖的模板。
+// 每条都对应真实出现过的英文原句，不是猜测。
+LOG_PHRASES.push(
+    // 登录状态机与登录方式
+    [
+        'Verification code page keeps coming back; the script cannot read email/SMS codes',
+        '验证码页面反复出现；脚本无法读取邮件或短信验证码'
+    ],
+    ['Stuck in state "{state}" for {n} loops, refreshing page', '在状态「{state}」停留了 {n} 轮，正在刷新页面'],
+    ['Empty alert container present; treating as non-fatal', '存在空的错误提示容器，按非致命处理'],
+    [
+        'Alternate email mismatch; retrying with the configured recovery email',
+        '备用邮箱不匹配，改用已配置的备用邮箱重试'
+    ],
+    ['Recovery email retry failed: {rest}', '备用邮箱重试失败：{rest}'],
+    [
+        'EMAIL_INPUT detected without #usernameEntry; treating it as an alternate email page',
+        '检测到邮箱输入但没有 #usernameEntry，按备用邮箱页处理'
+    ],
+    [
+        'Email view is still visible after submit; continuing with the next state check',
+        '提交后邮箱页仍然可见，继续下一次状态检查'
+    ],
+    ['No supported sign-in method available; ignored: {rest}', '没有可用的登录方式；已忽略：{rest}'],
+    ['Recovery navigation failed; trying login.live.com', '恢复跳转失败，改用 login.live.com 重试'],
+    [
+        'Code entry page exposes an otc input and the account has a TOTP secret; entering TOTP',
+        '验证码页出现 otc 输入框且账号已配置验证器密钥，改为填入验证器代码'
+    ],
+    [
+        'Rewards sign-in redirected to Bing home ({s}); continuing verification',
+        '奖励登录被重定向到 Bing 首页（{s}），继续校验'
+    ],
+    ['Verification error: {rest}', '校验出错：{rest}'],
+    [
+        'No action ids resolved - server-action calls (report/streak protection) will be skipped this run',
+        '未解析到操作 ID，本次运行将跳过服务端调用（上报/连续打卡保护）'
+    ],
+    ['Email submitted', '邮箱已提交'],
+    ['Password submitted', '密码已提交'],
+    ['Failed to fill code input: {rest}', '填写验证码输入框失败：{rest}'],
+    ['Failed to fill email input: {rest}', '填写邮箱输入框失败：{rest}'],
+    ['Invalid or missing email (attempt {n}/{n})', '邮箱无效或为空（第 {n}/{n} 次）'],
+    ['Unable to fill email input (attempt {n}/{n})', '无法填写邮箱输入框（第 {n}/{n} 次）'],
+    ['Email rejected: {rest} (attempt {n}/{n})', '邮箱被拒绝：{rest}（第 {n}/{n} 次）'],
+    ['Invalid or missing code (attempt {n}/{n})', '验证码无效或为空（第 {n}/{n} 次）'],
+    ['Unable to fill code input (attempt {n}/{n})', '无法填写验证码输入框（第 {n}/{n} 次）'],
+    ['Incorrect code: {rest} (attempt {n}/{n})', '验证码不正确：{rest}（第 {n}/{n} 次）'],
+    ['Error occurred: {rest}', '发生错误：{rest}'],
+    ['An error occurred: {rest}', '发生错误：{rest}'],
+    ['App access error: {rest}', '应用访问出错：{rest}'],
+    ['OAuth browser resolved', 'OAuth 浏览器流程已解析'],
+    ['OAuth browser flow failed: {rest}', 'OAuth 浏览器流程失败：{rest}'],
+    ['Please approve login and select number', '请在验证器中批准登录并选择显示的数字'],
+    ['Prompting user for email input (timeout: {n}s)', '等待用户输入邮箱（超时 {n} 秒）'],
+    ['No or invalid email input received (attempt {n}/{n})', '未收到有效的邮箱输入（第 {n}/{n} 次）'],
+    ['Failed to fill email input field (attempt {n}/{n})', '填写邮箱输入框失败（第 {n}/{n} 次）'],
+
+    // 浏览器与会话
+    ['Browser tab crashed', '浏览器标签页崩溃'],
+    ['Chromium close timed out after {n}s; continuing', '关闭 Chromium 超时（{n} 秒），继续执行'],
+    ['In-page fetch failed', '页面内请求失败'],
+    ['Helper page navigation failed', '辅助页面跳转失败'],
+    ['Could not open helper page', '无法打开辅助页面'],
+    [
+        'Could not checkpoint session because no active browser page is available',
+        '没有可用的浏览器页面，无法保存会话检查点'
+    ],
+    ['Could not checkpoint active session', '无法保存当前会话检查点'],
+    ['Could not synchronize active browser cookies', '无法同步浏览器 Cookie'],
+    ['Could not persist refreshed cookies', '无法保存刷新后的 Cookie'],
+    ['Failed to get app access token: {rest}', '获取应用访问令牌失败：{rest}'],
+    ['Session not saved (browser already closing): {rest}', '会话未保存（浏览器正在关闭）：{rest}'],
+    ['Handler error: {rest}', '处理出错：{rest}'],
+    ['Could not dismiss cookie consent', '无法关闭 Cookie 同意横幅'],
+    ['Reload check failed: {rest}', '重载检查失败：{rest}'],
+    ['Failed for {s}: {rest}', '{s} 处理失败：{rest}'],
+    ['Microsoft profile returned an invalid country; retaining', '微软账号资料返回了无效国家/地区，保留原值'],
+
+    // 运行与调度
+    ['browserSearchApiReport enabled: {rest}', '已启用「搜索接口上报」：{rest}'],
+    [
+        'API mode uses browsers only for sign-in and cookie capture; all activities, searches and Visual Search continue over HTTP.',
+        '接口模式仅在登录与获取 Cookie 时使用浏览器；所有任务、搜索与图片搜索都通过 HTTP 完成'
+    ],
+    ['Worker task crash: {rest}', '工作进程任务崩溃：{rest}'],
+    ['Waiting {n} seconds before starting the next account ({s})', '等待 {n} 秒后开始下一个账号（{s}）'],
+    ['Waiting {n} seconds before starting the next account', '等待 {n} 秒后开始下一个账号'],
+    ['Edge Browsing Streak completed today', 'Edge 浏览连续天数今日已完成'],
+    ['Visual Search Streak completed today', '图片搜索连续天数今日已完成'],
+    ['Scheduling disabled - cleared any previously installed crontab.', '定时任务已禁用，已清除之前安装的 crontab'],
+
+    // 打卡任务
+    ['Mobile punchcards failed', '移动端打卡任务失败'],
+    ['Desktop punchcard data unavailable', '桌面端打卡数据不可用'],
+    ['Desktop punchcards failed', '桌面端打卡任务失败'],
+    ['Browser punchcards failed', '浏览器打卡任务失败'],
+    ['Failed fetching quest list', '获取任务列表失败'],
+    ['Failed fetching quest page for "{rest}"', '获取任务页失败：「{rest}」'],
+    ['Quest page unavailable for "{rest}"', '任务页不可用：「{rest}」'],
+    ['No actionable children for "{rest}"', '「{rest}」没有可执行的子项'],
+    ['Quest "{rest}" processed', '任务「{rest}」已处理'],
+    ['Quest metadata unavailable', '任务元数据不可用'],
+    ['Step {n}', '第 {n} 步'],
+
+    // 搜索与取词
+    [
+        '{s} sign-in browser closed; continuing with its saved cookies over HTTP',
+        '{s} 登录用浏览器已关闭，改用已保存的 Cookie 通过 HTTP 继续'
+    ],
+    [
+        'Parallel HTTP work: desktop searches while mobile runs app tasks and searches; browsers are closed',
+        '并行 HTTP 执行：电脑端搜索，同时移动端执行应用任务与搜索（浏览器已关闭）'
+    ],
+    ['{s} search quota complete', '{s} 搜索配额已完成'],
+    ['Error in doSearch', '执行搜索时出错'],
+    ['Bonus session error', '奖励搜索会话出错'],
+    ['No IG for "{rest}" - SERP not served as expected', '「{rest}」未返回 IG，搜索结果页未按预期提供'],
+    ['Failed to acquire visual search', '获取图片搜索失败'],
+    ['HPImageArchive lookup failed', 'HPImageArchive 查询失败'],
+    ['App points unavailable', '应用积分不可用'],
+    ['Finished processing "App Promotions" items', '「应用推广任务」处理完成'],
+    ['Finished processing "Daily Set" items', '「每日任务」处理完成'],
+    ['Finished processing "More Promotions" items', '「更多推广任务」处理完成'],
+    ['No eligible pending "Daily Set" items in the current data', '当前数据中没有待处理的「每日任务」条目'],
+    ['Submission uncertain; verifying without resubmitting', '提交结果不确定，仅做校验、不再重复提交'],
+    ['Claim submission uncertain; verifying without resubmitting', '领取提交结果不确定，仅做校验、不再重复提交'],
+    ['MSN browser read credit is not confirmed', 'MSN 浏览器阅读是否计入尚未确认'],
+    ['MSN feed ready', 'MSN 信息流已就绪'],
+    ['Flyout pass failed; checking /earn for remaining tasks', '浮出面板轮次失败，改在 /earn 处理剩余任务'],
+    ['/earn pass failed; remaining earn tasks could not finish', '/earn 轮次失败，剩余赚取任务未能完成'],
+    ["Search activity couldn't be activated, aborting", '搜索任务无法激活，终止本次搜索'],
+    ['Processing activity', '正在处理任务'],
+    ['Found activity type "{rest}"', '发现任务类型「{rest}」'],
+    ['Reporting Rewards offer', '正在上报奖励任务'],
+    ['Server action delivered via {s}', '服务端操作已通过 {s} 送达'],
+    ['Offer response', '任务响应'],
+    ['Bing reload failed', 'Bing 页面重载失败'],
+    ['Hit the {n}-search ceiling with points still missing', '已达 {n} 次搜索上限，积分仍未到账'],
+    ['Bing search tab crashed; a fresh tab is required before continuing', 'Bing 搜索标签页崩溃，需要新开标签页后继续'],
+    ['Replaced crashed Bing tab; continuing searches', '已替换崩溃的 Bing 标签页，继续搜索'],
+    ['Skipped optional results scroll', '已跳过可选的结果滚动'],
+    ['Search-result tab crashed; skipping optional visit', '搜索结果标签页崩溃，跳过可选访问'],
+    ['Skipped optional result visit', '已跳过可选结果访问'],
+    [
+        'No search points to earn, skipping (runOnZeroPoints is disabled)',
+        '没有可获得的搜索积分，跳过（runOnZeroPoints 已禁用）'
+    ],
+    [
+        'No search points reported, but runOnZeroPoints is enabled, searching anyway',
+        '未上报搜索积分，但 runOnZeroPoints 已开启，仍继续搜索'
+    ],
+    ['Search measurement unavailable', '搜索计量不可用'],
+    [
+        "Checking today's Bing Search Streak before the experimental API search",
+        '在执行实验性接口搜索前检查今日 Bing 搜索连续天数'
+    ],
+    [
+        "One API search attempted; today's Bing Search Streak is not yet confirmed",
+        '已尝试一次接口搜索；今日 Bing 搜索连续天数尚未确认'
+    ],
+    ['Search verification data unavailable', '搜索校验数据不可用'],
+
+    // 图片搜索
+    ['Trying rendered Bing thumbnail seed', '尝试使用渲染出的 Bing 缩略图种子'],
+    ['Visual Search result had no bcid', '图片搜索结果缺少 bcid'],
+    ['Acquired bcid', '已获取 bcid'],
+    ['Rendered Visual Search flow failed', '渲染版图片搜索流程失败'],
+    ['Could not read Bing feed thumbnails', '无法读取 Bing 信息流缩略图'],
+    ['Prepared {n} seed(s) from rendered Bing feed thumbnails', '已从渲染出的 Bing 信息流缩略图准备 {n} 个种子'],
+    [
+        'Bing did not issue reportActivity during the rendered Visual Search',
+        '渲染版图片搜索过程中 Bing 未发出 reportActivity'
+    ],
+    ['Rendered "Search using an image" control was not found', '未找到渲染出的「使用图片搜索」控件'],
+    ['Streak completion refresh unavailable', '刷新连续天数完成状态失败'],
+    [
+        '{s} absent from the cached snapshot (offers={n}) - refetching /earn and /dashboard',
+        '{s} 不在缓存快照中（任务数={n}），正在重新获取 /earn 与 /dashboard'
+    ],
+
+    // Edge 浏览
+    ['Background activity cancelled', '后台活动已取消'],
+    [
+        'No Edge browsing activation metadata present in the streak model or generic offers across the current, desktop, or cached mobile Rewards snapshots',
+        '当前、电脑端或缓存的移动端奖励快照中均未找到 Edge 浏览激活元数据'
+    ],
+    ['Browser-variant activation read failed', '浏览器端激活信息读取失败'],
+    [
+        'Edge browsing promotion is missing from the refreshed profile; activity settings could not be verified',
+        '刷新后的账号数据中缺少 Edge 浏览推广，无法确认该活动设置'
+    ],
+    ['Invalid server report interval; using fallback', '服务端上报间隔无效，改用默认值'],
+
+    // 页面解析
+    [
+        'No offers parsed - page may not have rendered the RSC payload (check login/redirect)',
+        '未解析到活动，页面可能未渲染 RSC 数据（请检查登录/跳转）'
+    ],
+    [
+        'No action ids discovered - server-action calls will fail (bundle may have stripped names)',
+        '未发现操作 ID，服务端调用将失败（打包可能已移除名称）'
+    ],
+    ['Failed acquiring context', '获取上下文失败'],
+    ['Failed to dismiss welcome dialog', '关闭欢迎弹窗失败'],
+    ['Failed extracting action ids', '解析 action id 失败'],
+    ['Skipped undecodable flight chunk', '已跳过无法解码的 flight 数据块'],
+    ['Failed concatenating flight chunks', '拼接 flight 数据块失败'],
+    ['extractObjects("{rest}") had {n} unparseable matches', 'extractObjects("{rest}") 有 {n} 个无法解析的匹配'],
+    ['Failed parsing offers', '解析任务列表失败'],
+    ['Failed parsing streaks', '解析连续天数失败'],
+    ['Failed parsing streak protection', '解析连续保护失败'],
+    ['Failed parsing account', '解析账号信息失败'],
+    ['Failed parsing quest page', '解析任务页失败'],
+    ['Failed parsing quest list', '解析任务列表失败'],
+    [
+        'No parent quests parsed - the fetched HTML may be missing the QuestSection chunks (Suspense/streaming or a login redirect)',
+        '未解析到主任务，抓取的 HTML 可能缺少 QuestSection 分片（Suspense/流式渲染或登录跳转）'
+    ],
+
+    // 取词与队列
+    ['Request failed', '请求失败'],
+    ['Feed failed', '订阅源请求失败'],
+    ['Failed reading search-queries.json', '读取 search-queries.json 失败'],
+    ['Cluster activated', '查询集群已激活'],
+    ['maxBonusSearches is 0, skipping bonus farming', 'maxBonusSearches 为 0，跳过奖励搜索刷取'],
+    ['Could not fetch dashboard, skipping bonus farming', '无法获取面板数据，跳过奖励搜索刷取'],
+    ['No active search-bonus offer in the dashboard, skipping', '面板中没有可用的搜索奖励活动，跳过'],
+    ['Offer {s} no longer present, stopping', '任务 {s} 已不存在，停止'],
+    ['{s} search failed', '{s} 搜索失败'],
+    ['Remote query catalogue unavailable; using bundled queries', '远程查询库不可用，改用内置查询'],
+    ['{s} data unavailable', '{s} 数据不可用'],
+    [
+        'Could not obtain a visual search from one candidate (attempt {n}/{n})',
+        '无法从该候选中获取图片搜索（第 {n}/{n} 次）'
+    ],
+    ['Skipping already-tried bcid={s}', '跳过已尝试的 bcid={s}'],
+    ['Streak verification unavailable', '连续天数校验不可用'],
+    ['Point verification unavailable', '积分校验不可用'],
+
+    // `Skipping <offerId>: <原因>` —— 先列具体原因，最后再兜底通用式
+    ['Skipping {s}: "reportActivity" not discovered in bundle', '跳过 {s}：打包产物中未找到 reportActivity'],
+    [
+        'Skipping {s}: "reportActivity" was not discovered and no App token is available',
+        '跳过 {s}：未找到 reportActivity，且没有可用的应用令牌'
+    ],
+    ['Skipping activation: no valid activity type found', '跳过激活：没有有效活动类型'],
+    [
+        'Skipping activation: "reportActivity" action id not discovered in bundle',
+        '跳过激活：打包产物中未找到 reportActivity 的 action id'
+    ],
+    [
+        'Skipping: "reportActivity" action id not discovered in bundle',
+        '跳过：打包产物中未找到 reportActivity 的 action id'
+    ],
+    ['Skipping: desktop access token is unavailable', '跳过：桌面端访问令牌不可用'],
+    ['Skipping: promotion metadata is incomplete', '跳过：推广元数据不完整'],
+    ['Skipping activation: {rest}', '跳过激活：{rest}'],
+    ['Skipping {s}: {rest}', '跳过 {s}：{rest}'],
+    // 兜底放在所有「跳过 <id>：具体原因」之后，只处理没收录的原因文本
+    ['Skip {s}: {rest}', '跳过 {s}：{rest}'],
+    ['Skipping: {rest}', '跳过：{rest}'],
+
+    // 带尾巴的形式（截断后仍需命中，补齐 {rest}）
+    ['OAuth browser resolved → {rest}', 'OAuth 浏览器流程已解析 → {rest}'],
+    ['Please approve login and select number: {rest}', '请在验证器中批准登录并选择显示的数字：{rest}'],
+    [
+        'Microsoft profile returned an invalid country; retaining {rest}',
+        '微软账号返回了无效的国家/地区，保留原值 {rest}'
+    ],
+    ['MSN browser read credit is not confirmed; {rest}', 'MSN 浏览器阅读是否计入尚未确认；{rest}'],
+    ['Acquired bcid={s}', '已获取 bcid={s}'],
+    ['Dashboard data fetch failed; retrying', '获取面板数据失败，正在重试'],
+    ['Failed to fetch {s} over http', '通过 HTTP 获取 {s} 失败'],
+    ['Failed to dismiss welcome dialog: {rest}', '关闭欢迎弹窗失败：{rest}']
+)
+
+/** 错误串（EN → ZH），优先级高于 runtimeErrors 内置项。 */
+const BOT_ERRORS = {
+    '--platform requires desktop, mobile, or both': '--platform 只接受 desktop、mobile 或 both',
+    'API_RUN_COMMAND cannot be a .cmd or .bat file. Use a native executable or JavaScript entry point.':
+        'API_RUN_COMMAND 不能是 .cmd 或 .bat，请使用原生可执行文件或 JavaScript 入口',
+    'API_RUN_COMMAND points to npm.cmd, but npm-cli.js could not be found.':
+        'API_RUN_COMMAND 指向 npm.cmd，但找不到 npm-cli.js。',
+    'Accounts validation failed: {n} issue(s) - see logs above': '账号校验失败：{n} 个问题，详见上方日志',
+    'Bing sign-in failed at {rest}': '在 {rest} 处 Bing 登录失败',
+    'Browser page required for {rest}': '{rest} 需要一个浏览器页面',
+    'Chromium returned an unsupported timezone: {rest}': 'Chromium 返回了不支持的时区：{rest}',
+    'Code input failed after {n} attempts': '验证码输入在 {n} 次尝试后仍失败',
+    'Config validator module has no supported validation function': '配置校验模块没有受支持的校验函数',
+    'ConfigSync module not found - run `npm run build`.': '找不到 ConfigSync 模块，请运行 `npm run build`。',
+    'Could not load {rest}': '无法加载 {rest}',
+    'Could not read the running Chromium version: {rest}': '无法读取运行中的 Chromium 版本：{rest}',
+    'Could not submit {rest}': '无法提交 {rest}',
+    'Direct Rewards server actions are disabled while rewardsMode="browser"':
+        'rewardsMode="browser" 时禁用了直接的奖励服务端操作',
+    'Duplicate query locale: {rest}': '查询语言重复：{rest}',
+    'Duplicate search category: {rest}': '搜索类目重复：{rest}',
+    'Edge activity returned code {n}': 'Edge 活动返回代码 {n}',
+    'Email input failed after {n} attempts': '邮箱输入在 {n} 次尝试后仍失败',
+    'Email verification failed: {rest}': '邮箱验证失败：{rest}',
+    'Failed to acquire rewards context: {rest}': '获取奖励上下文失败：{rest}',
+    'Flyout page returned status {n}': '浮出面板返回状态 {n}',
+    'Ghostclick timed out after {n}ms': 'Ghostclick 在 {n} 毫秒后超时',
+    'In-page fetch failed for {rest}': '页面内请求失败：{rest}',
+    'Invalid CRON_SCHEDULE: expected a five-field cron expression (e.g. "0 7 * * *").':
+        'CRON_SCHEDULE 无效：需要五段式 cron 表达式（例如 "0 7 * * *"）。',
+    'Invalid Rewards app browser version: {rest}': '奖励应用浏览器版本无效：{rest}',
+    'Invalid resolved account region: {rest}': '解析出的账号地区无效：{rest}',
+    'Login exceeded its 10-minute deadline': '登录超过 10 分钟时限',
+    'MSN homepage contained no rendered article cards': 'MSN 首页没有渲染出文章卡片',
+    'MSN returned status {n}': 'MSN 返回状态 {n}',
+    'Manual TOTP input failed or timed out': '手动输入 TOTP 失败或超时',
+    'Manual code input failed or timed out': '手动输入验证码失败或超时',
+    'Manual email input failed or timed out': '手动输入邮箱失败或超时',
+    'Manual email input failed: invalid format': '手动输入邮箱失败：格式无效',
+    'Manual email input failed: no input received': '手动输入邮箱失败：未收到输入',
+    'Maximum attempts reached. Last error: {rest}': '已达最大尝试次数，最后一次错误：{rest}',
+    'Maximum attempts reached: {rest}': '已达最大尝试次数：{rest}',
+    'Maximum email attempts reached: {rest}': '邮箱尝试次数已达上限：{rest}',
+    'Microsoft login error: {rest}': '微软登录错误：{rest}',
+    'Multilingual query topics need an ID': '多语言查询主题需要 ID',
+    'No Bing search attempt was available': '没有可用的 Bing 搜索尝试',
+    'No accounts configured for session regeneration': '未配置账号，无法重建会话',
+    'No accounts found in environment. Set at least one ACCOUNT_N_EMAIL (see env.example).':
+        '环境变量中没有账号，请至少设置一个 ACCOUNT_N_EMAIL（见 env.example）。',
+    'No config fallback for {rest}': '{rest} 没有配置兜底值',
+    'No search query is available': '没有可用的搜索查询',
+    'No session cookies were captured after sign-in': '登录后未捕获到会话 Cookie',
+    'No usable in-page fetch context for {rest}': '{rest} 没有可用的页面内请求上下文',
+    'Page closed unexpectedly': '页面意外关闭',
+    'Passwordless authentication timeout': '免密码认证超时',
+    'Query catalogue must be a nonempty array': '查询目录必须是非空数组',
+    'Query topic has no queries': '查询主题没有查询项',
+    'Query topic title is missing': '查询主题缺少标题',
+    'Quest returned status {n}': '任务返回状态 {n}',
+    'Recovery email is required because interactive stdin is unavailable': '交互式输入不可用，必须提供恢复邮箱',
+    'Rendered Bing flyout did not contain window.flyoutViewModel': 'Bing 浮出面板中没有 window.flyoutViewModel',
+    'Rendered Bing flyout view model JSON object is incomplete': 'Bing 浮出面板视图模型 JSON 不完整',
+    'Rendered Bing flyout view model has no JSON object': 'Bing 浮出面板视图模型缺少 JSON 对象',
+    'Rendered Bing flyout view model is invalid JSON: {rest}': 'Bing 浮出面板视图模型 JSON 无效：{rest}',
+    'Rendered Bing flyout view model is not an object': 'Bing 浮出面板视图模型不是对象',
+    'Request page is closed, closing or crashed': '请求方页面已关闭或已崩溃',
+    'Request page navigated away from the target origin': '请求方页面已离开目标源',
+    'Response exceeds configured byte limit': '响应超过配置的字节上限',
+    'Reward destination page crashed': '奖励目标页面崩溃',
+    'Reward link did not open its expected popup': '奖励链接没有打开预期的弹窗',
+    'Rewards app task requires a running browser': '奖励应用任务需要运行中的浏览器',
+    'Rewards balance is missing or invalid': '奖励余额缺失或无效',
+    'Rewards browser session is closing': '奖励浏览器会话正在关闭',
+    'Rewards dashboard did not render (no section#dailyset) - likely a login/redirect issue, aborting':
+        '奖励面板未渲染（缺少 section#dailyset），可能是登录/跳转问题，已中止',
+    'Rewards user data response does not contain an authenticated Rewards account':
+        '用户数据响应中没有已登录的奖励账号',
+    'Rewards user data response is missing the dashboard': '用户数据响应中缺少面板数据',
+    'Run cancelled before final account verification': '运行在最终账号验证前被取消',
+    'Run exited before all accounts had final results': '运行在所有账号返回最终结果前退出',
+    'Run exited before final account verification': '运行在最终账号验证前退出',
+    'Run exited without a completed RUN-END record': '运行结束时缺少完整的 RUN-END 记录',
+    'Scroll distance must be finite': '滚动距离必须是有限数值',
+    'Scroll page closed': '滚动页面已关闭',
+    'Scrolling timed out after {n}ms': '滚动在 {n} 毫秒后超时',
+    'Search quota unavailable': '搜索配额不可用',
+    'TOTP authentication failed: {rest}': 'TOTP 认证失败：{rest}',
+    'TOTP input failed after {n} attempts': 'TOTP 输入在 {n} 次尝试后仍失败',
+    'TOTP input field not found': '未找到 TOTP 输入框',
+    'TOTP secret is required because interactive stdin is unavailable': '交互式输入不可用，必须提供 TOTP 密钥',
+    'The input provided ({rest}) cannot be parsed to a valid time': '输入（{rest}）无法解析为有效时间',
+    'This command needs a graphical desktop. Run it locally with DISPLAY or WAYLAND_DISPLAY available, or use POST /sessions/regenerate for headless sign-in.':
+        '该命令需要图形桌面：请在带 DISPLAY 或 WAYLAND_DISPLAY 的环境本地运行，或改用 POST /sessions/regenerate 做无头登录。',
+    'Too many redirects': '重定向次数过多',
+    'Unable to submit TOTP code': '无法提交 TOTP 验证码',
+    'Unexpected verification code field count: {n}': '验证码输入框数量异常：{n}',
+    'Unknown session-generation argument: {rest}': '未知的会话生成参数：{rest}',
+    'accountDelay must use non-negative values with max greater than or equal to min':
+        'accountDelay 必须使用非负值，且最大值不得小于最小值',
+    'config.json not found - place it in the project root (dist/ and src/ are also searched as fallbacks)':
+        '找不到 config.json，请放到项目根目录（也会在 dist/ 与 src/ 中查找）',
+    'Browser identity is not initialized': '浏览器身份尚未初始化',
+    'Browser page is unavailable': '浏览器页面不可用',
+    'Expects a boolean.': '需要布尔值。',
+    'Expects a finite number.': '需要有限数值。',
+
+    // ── 运行 / 控制接口 / 配置校验（processManager、control-api）──
+    'A run is already in progress. Deferring until it finishes.': '已有运行在进行中，将延后到其结束后执行',
+    'A run is already in progress. Skipping as configured.': '已有运行在进行中，按配置跳过',
+    'A scheduled run cannot exclude every configured account.': '定时任务不能排除所有已配置的账号',
+    'A valid account email is required in DELETE /sessions/:email.': 'DELETE /sessions/:email 需要提供有效的账号邮箱',
+    'API authentication failed. Ensure API_TOKEN matches the control API.':
+        '控制接口认证失败，请确认 API_TOKEN 与控制端一致',
+    'API did not return a runId. Cannot monitor or stop this run safely.':
+        '接口未返回 runId，无法安全地监控或停止本次运行',
+    'API_HOST and API_CORS_ORIGIN must not contain control characters': 'API_HOST 和 API_CORS_ORIGIN 不能包含控制字符',
+    'API_PORT must be an integer between 1 and 65535': 'API_PORT 必须是 1 到 65535 之间的整数',
+    'API_TOKEN is required when listening on a non-loopback address': '监听非本机地址时必须设置 API_TOKEN',
+    'An account email is required. Use DELETE /sessions/:email.': '需要提供账号邮箱，请使用 DELETE /sessions/:email',
+    'Cannot delete sessions while a bot run is active. Stop the run first.': '机器人运行中无法删除会话，请先停止运行',
+    'Config changed while validating. Reload and retry.': '校验期间配置发生变化，请重新加载后重试',
+    'Config validation failed': '配置校验失败',
+    'Config writes are disabled. Set API_ALLOW_CONFIG_WRITE=true to enable.':
+        '配置写入已禁用，设置 API_ALLOW_CONFIG_WRITE=true 可启用',
+    'Control API requested stop': '控制接口请求停止',
+    'Could not checkpoint session because no active browser page is available':
+        '没有可用的浏览器页面，无法保存会话检查点',
+    'Could not persist run history.': '无法保存运行历史',
+    'Could not queue notification.': '无法加入通知队列',
+    'Deferred invocation expired while waiting for the active run.': '等待当前运行期间，延后的调用已过期',
+    'Environment override is not allowed: ': '不允许环境变量覆盖：',
+    'Expected a duration from 0 to 2147483647 milliseconds': '时长应为 0 到 2147483647 毫秒之间的数值',
+    'Expected a valid BCP 47 language tag': '需要有效的 BCP 47 语言标签',
+    'Force-stopping run (SIGKILL)…': '正在强制停止运行（SIGKILL）…',
+    'Internal server error': '服务器内部错误',
+    'Invalid diagnostics path': '诊断路径无效',
+    'Invalid diagnostics path encoding': '诊断路径编码无效',
+    'Invalid regular expression': '正则表达式无效',
+    'Invalid request': '请求无效',
+    'Invalid request URL.': '请求地址无效',
+    'Invalid request host.': '请求主机无效',
+    'Maximum delay must be greater than or equal to minimum delay': '最大延迟必须大于或等于最小延迟',
+    'Method not allowed': '请求方法不允许',
+    'No access_token in token response': '令牌响应中没有 access_token',
+    'No accounts configured for session regeneration.': '未配置账号，无法重建会话',
+    'No exit status returned': '未返回退出状态',
+    'No points were earned': '未获得积分',
+    'Per-request env overrides are disabled. Set API_ALLOW_ENV_OVERRIDES=true to enable.':
+        '每次请求的环境变量覆盖已禁用，设置 API_ALLOW_ENV_OVERRIDES=true 可启用',
+    'Remove the override to use the automatic launcher.': '移除覆盖项以使用自动启动器',
+    'Request aborted': '请求已中止',
+    'Request body timed out.': '请求体超时',
+    'Request body too large.': '请求体过大',
+    'Request body was interrupted.': '请求体被中断',
+    'Request failed:': '请求失败：',
+    'Request failure details:': '请求失败详情：',
+    'Requested a forced stop for the timed-out run.': '已请求强制停止超时的运行',
+    'Run completed successfully.': '运行成功完成',
+    'Run completed with incomplete activities.': '运行完成，但部分活动未完成',
+    'Run failed:': '运行失败：',
+    'Run is no longer active and its result is unavailable.': '运行已结束，结果不可用',
+    'Run started. Waiting for completion…': '运行已开始，等待完成…',
+    'SIGINT received': '收到 SIGINT 信号',
+    'SIGTERM received': '收到 SIGTERM 信号',
+    'STUCK_PROCESS_TIMEOUT_HOURS must be a positive number.': 'STUCK_PROCESS_TIMEOUT_HOURS 必须是正数',
+    'Schedule writes are disabled. Set API_ALLOW_SCHEDULE_WRITE=true to enable.':
+        '定时配置写入已禁用，设置 API_ALLOW_SCHEDULE_WRITE=true 可启用',
+    'Scheduling disabled - cleared any previously installed crontab.': '定时任务已禁用，已清除之前安装的 crontab',
+    'Selected account slots must have distinct email addresses.': '选中的账号位必须使用不同的邮箱地址',
+    'Server error:': '服务器错误：',
+    'Session regeneration cancelled': '会话重建已取消',
+    'Session runner exited before saving this session': '会话子进程在保存此会话前退出',
+    'The list command only accepts --format table or --format env.': 'list 命令仅接受 --format table 或 --format env',
+    'The session email path is not valid URL encoding.': '会话邮箱路径不是合法的 URL 编码',
+    'This account has been locked! Remove from config and restart!': '此账号已被锁定！请从配置中移除并重启',
+    'Timeout must be greater than zero': '超时时间必须大于零',
+    'Uncaught exception': '未捕获的异常',
+    'Unexpected background task failure': '后台任务意外失败',
+    'Unhandled rejection': '未处理的 Promise 拒绝',
+    'Unknown Error': '未知错误',
+    'Untrusted local API origin or host. Configure API_TOKEN for remote access.':
+        '不受信任的本地接口来源或主机，请配置 API_TOKEN 以进行远程访问',
+
+    // ── 激活 / 活动 / 浏览器状态 ────────────────────────────────
+    'Activation acknowledged by the service': '服务已确认激活请求',
+    'Activation confirmed': '激活已确认',
+    'Activation request did not produce a verifiable result': '激活请求未产生可验证的结果',
+    'Activation was attempted, but its result could not be confirmed': '已尝试激活，但结果无法确认',
+    'Activation was attempted, but its updated state could not be read': '已尝试激活，但无法读取更新后的状态',
+    'Activity is not available for this account': '该账号无法使用此活动',
+    'Already activated': '已激活',
+    'App points unavailable': '应用积分不可用',
+    'Background Edge browsing activity failed': '后台 Edge 浏览活动失败',
+    'Background activity cancelled': '后台活动已取消',
+    'Bing Search Streak is already completed for the current Rewards day': '当前奖励日已完成 Bing 搜索连续打卡',
+    'Browser page is unavailable for activation': '激活时浏览器页面不可用',
+    'Browser task passes remain unconfirmed': '浏览器任务轮次仍未确认',
+    'Browsing Streak on Edge is already complete': 'Edge 浏览连续打卡已完成',
+    'Browsing Streak on Edge is not available for this account': '该账号无法使用 Edge 浏览连续打卡',
+    'Build the project before editing config (npm run build).': '修改配置前请先构建项目（npm run build）',
+    'Could not read current activation data': '无法读取当前激活数据',
+    'Could not read the live Rewards earn page': '无法读取实时奖励赚取页面',
+    'Credit could not be verified': '积分无法验证',
+    'Finished background Edge browsing activity': '后台 Edge 浏览活动已完成',
+    'Flow failed': '流程失败',
+    'Flyout pass failed': '浮出面板轮次失败',
+    'Flyout response is missing Rewards account data': '浮出面板响应缺少奖励账号数据',
+    'Flyout response is missing Rewards task data': '浮出面板响应缺少奖励任务数据',
+    'Fresh Rewards data did not confirm that protection was enabled': '最新的奖励数据未确认连续打卡保护已开启',
+    'No action ids discovered - server-action calls will fail (bundle may have stripped names)':
+        '未发现操作 ID，服务端调用将失败（打包可能已移除名称）',
+    'No action ids resolved - server-action calls (report/streak protection) will be skipped this run':
+        '未解析到操作 ID，本次运行将跳过服务端调用（上报/连续打卡保护）',
+    'No active search-bonus offer in the dashboard, skipping': '面板中没有可用的搜索奖励活动，跳过',
+    'No offers parsed - page may not have rendered the RSC payload (check login/redirect)':
+        '未解析到活动，页面可能未渲染 RSC 数据（请检查登录/跳转）',
+    'No parent quests parsed - the fetched HTML may be missing the QuestSection chunks (Suspense/streaming or a login redirect)':
+        '未解析到主任务，抓取的 HTML 可能缺少 QuestSection 分片（Suspense/流式渲染或登录跳转）',
+    'No search points reported, but runOnZeroPoints is enabled, searching anyway':
+        '未上报搜索积分，但 runOnZeroPoints 已开启，仍继续搜索',
+    'No search points to earn, skipping (runOnZeroPoints is disabled)':
+        '没有可获得的搜索积分，跳过（runOnZeroPoints 已禁用）',
+    'No suitable search queries are available for this activity': '此活动没有可用的搜索查询',
+    'Offer is disabled by the service': '服务已禁用该活动',
+    'Offer is locked or requires a prerequisite': '活动已锁定或需要前置条件',
+    'Offer is not available yet': '活动尚不可用',
+    'Offer is present, but an actionable state could not be established': '活动存在，但无法确定可执行状态',
+    'Offer is present, but its required reporting hash is missing': '活动存在，但缺少必需的上报哈希',
+    'Offer is present, but required activation metadata is missing': '活动存在，但缺少必需的激活元数据',
+    'Parallel searching: desktop searches while mobile runs app tasks, remaining tasks and searches':
+        '并行搜索：电脑端搜索，同时移动端执行应用任务、剩余任务和搜索',
+    'Provide the API token via Authorization: Bearer or X-API-Key. Browser EventSource may use ?token= only on /events.':
+        '请通过 Authorization: Bearer 或 X-API-Key 提供 API 令牌。浏览器 EventSource 仅可在 /events 使用 ?token=',
+    'Reward source page closed while waiting for a popup': '等待弹窗时奖励来源页面已关闭',
+    'Reward source page crashed while waiting for a popup': '等待弹窗时奖励来源页面崩溃',
+    'Search-result tab crashed': '搜索结果标签页崩溃',
+    'Service rate limit during browser request': '浏览器请求期间遇到服务限流',
+    'Service rate limit while reading account data': '读取账号数据时遇到服务限流',
+    'Started background Edge browsing activity': '已启动后台 Edge 浏览活动',
+    'Submitted Edge browsing report': '已提交 Edge 浏览报告',
+    'Switched away from email-code authentication': '已退出邮箱验证码登录方式',
+    'Switched to Microsoft Authenticator sign-in': '已切换到 Microsoft Authenticator 登录',
+    'The service rejected the activation request': '服务拒绝了激活请求',
+    'Unavailable until authenticated Rewards data is read': '在读取到已登录的奖励数据前不可用',
+    'Visual Search was not attempted because the earn task pass failed before it started':
+        '由于赚取任务轮次在开始前失败，未尝试图片搜索',
+    'API_HOST and API_CORS_ORIGIN must not contain control characters.': 'API_HOST 和 API_CORS_ORIGIN 不能包含控制字符',
+    'API_PORT must be an integer between 1 and 65535.': 'API_PORT 必须是 1 到 65535 之间的整数',
+    'API_TOKEN is required when listening on a non-loopback address.': '监听非本机地址时必须设置 API_TOKEN',
+    'Returned to sign-in method selection': '已返回登录方式选择',
+    'No Edge browsing activation metadata present in the streak model or generic offers across the current, desktop, or cached mobile Rewards snapshots':
+        '当前、电脑端或缓存的移动端奖励快照中均未找到 Edge 浏览激活元数据',
+
+    // ── ch.10：实机日志里仍在冒英文的错误串 ──────────────────────
+    'Recovery email input not found': '未找到备用邮箱输入框',
+    'Email input field not found': '未找到邮箱输入框',
+    'Email input field not found after maximum attempts': '多次尝试后仍未找到邮箱输入框',
+    'Code input field not found': '未找到验证码输入框',
+    'TOTP input field not found': '未找到验证器验证码输入框',
+    'Too many redirects | hops={rest}': '重定向次数过多 | 跳转路径={rest}',
+    'Rewards dashboard did not render (no offers and no section#dailyset) - likely a login/redirect issue, aborting':
+        '奖励面板未渲染（既没有任务也没有 section#dailyset），可能是登录或跳转问题，终止本次运行',
+    'Run sync --patch to add them, or set CONFIG_AUTO_SYNC=true in Docker.':
+        '运行 sync --patch 添加这些项，或在 Docker 中设置 CONFIG_AUTO_SYNC=true',
+    'Deprecated config': '已弃用的配置项',
+    'Environment override is not allowed: {rest}': '不允许通过环境变量覆盖：{rest}',
+    'Login requires an email or SMS verification code that the script cannot read: {rest}':
+        '登录需要邮箱或短信验证码，脚本无法读取：{rest}',
+    'The input provided ({s}) cannot be parsed to a valid time! Use a format like "1 min", "1m" or "1 minutes"':
+        '输入内容（{s}）无法解析为有效时间！请使用类似 "1 min"、"1m"、"1 minutes" 的格式',
+    'Mobile browser identity is not initialized': '移动端浏览器身份尚未初始化',
+    'Desktop browser identity is not initialized': '桌面端浏览器身份尚未初始化',
+    'Mobile browser page is unavailable': '移动端浏览器页面不可用',
+    'Desktop browser page is unavailable': '桌面端浏览器页面不可用',
+    '{s} expects a boolean.': '{s} 需要一个布尔值',
+    '{s} expects a finite number.': '{s} 需要一个有限数值',
+    'Ghostclick timed out after {n}ms | {rest}': 'Ghostclick 在 {n} 毫秒后超时 | {rest}',
+    'Login requires an email or SMS verification code that the script cannot read':
+        '登录需要邮箱或短信验证码，脚本无法读取',
+    'Login requires an email or SMS verification code that the script cannot read: add a password or totpSecret for this account, or sign in once in a trusted environment and reuse the saved session':
+        '登录需要邮箱或短信验证码，脚本无法读取：请为该账号配置密码或 totpSecret，或先在可信环境手动登录一次并复用已保存的会话',
+
+    // 活动 / 控件名称（会作为失败原因、任务名出现在日志里）
+    'App reward': '应用奖励',
+    'Website reward': '网页奖励',
+    'Explore on Bing': 'Bing 探索',
+    'More Promotions': '更多推广任务',
+    'App Promotions': '应用推广任务',
+    'Search using an image': '使用图片搜索',
+    'Skip for now': '暂时跳过',
+    'Back button': '返回按钮',
+    'Primary Button': '主按钮',
+    'Mobile Welcome Button': '移动端欢迎按钮',
+    'Mobile Rewards App Banner': '移动端奖励应用横幅',
+    'Reward Coupon Accept': '接受奖励券',
+    'Rewards Dialog Close Button': '奖励弹窗关闭按钮',
+    'No points gained,': '未获得积分，',
+    'Bing Search Streak': 'Bing 搜索连续天数',
+    'Bing App Streak': 'Bing 应用连续天数',
+    'Daily Set Streak': '每日任务连续天数',
+    'Bing Search Streak data unavailable': 'Bing 搜索连续天数数据不可用',
+    'Bing App Streak data unavailable': 'Bing 应用连续天数数据不可用',
+    'Daily Set Streak data unavailable': '每日任务连续天数数据不可用',
+    'Edge Browsing Streak data unavailable': 'Edge 浏览连续天数数据不可用',
+    'Visual Search Streak data unavailable': '图片搜索连续天数数据不可用',
+    'US fallback': '美国区回退',
+    'DISABLED (no API_TOKEN set)': '已禁用（未设置 API_TOKEN）',
+    'Control API': '控制接口',
+    'Deprecated config': '已弃用的配置项',
+    'Deprecated config | key={s} | replacement={s}': '已弃用的配置项 | 键={s} | 替代项={s}',
+    'Environment override is not allowed': '不允许通过环境变量覆盖',
+    'Environment override is not allowed: ': '不允许通过环境变量覆盖：',
+    "Search activity couldn't be verified": '搜索任务无法校验',
+    "Search activity couldn't be verified from the page": '无法从页面校验搜索任务',
+
+    // Playwright 运行时错误（tpc188 截图里的典型报错）
+    'locator.fill: Error: Element is not an <input>, <textarea>, <select> or [contenteditable] and does not have a role allowing [aria-readonly]':
+        'locator.fill 出错：目标元素不是 <input>、<textarea>、<select> 或可编辑元素，也不具备允许 aria-readonly 的角色',
+    'locator.click: Timeout {n}ms exceeded.': 'locator.click：超时 {n} 毫秒',
+    'locator.fill: Timeout {n}ms exceeded.': 'locator.fill：超时 {n} 毫秒',
+    'locator.waitFor: Timeout {n}ms exceeded.': 'locator.waitFor：超时 {n} 毫秒',
+    'page.goto: Timeout {n}ms exceeded.': 'page.goto：超时 {n} 毫秒',
+    'page.waitForURL: Timeout {n}ms exceeded.': 'page.waitForURL：超时 {n} 毫秒',
+    'page.waitForSelector: Timeout {n}ms exceeded.': 'page.waitForSelector：超时 {n} 毫秒',
+    'net::ERR_TUNNEL_CONNECTION_FAILED': '网络错误：代理隧道连接失败（ERR_TUNNEL_CONNECTION_FAILED）',
+    'net::ERR_PROXY_CONNECTION_FAILED': '网络错误：代理连接失败（ERR_PROXY_CONNECTION_FAILED）',
+    'net::ERR_CONNECTION_TIMED_OUT': '网络错误：连接超时（ERR_CONNECTION_TIMED_OUT）',
+    'net::ERR_NAME_NOT_RESOLVED': '网络错误：域名解析失败（ERR_NAME_NOT_RESOLVED）',
+    'net::ERR_INTERNET_DISCONNECTED': '网络错误：网络已断开（ERR_INTERNET_DISCONNECTED）',
+    'net::ERR_CONNECTION_RESET': '网络错误：连接被重置（ERR_CONNECTION_RESET）'
+}
+
+module.exports = { LOG_PHRASES, BOT_ERRORS }
