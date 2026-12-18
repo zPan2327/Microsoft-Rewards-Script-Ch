@@ -51,8 +51,10 @@ async function capture(page: Page, error: Error, category: string, platform?: st
                 platform: platform ?? (context?.isMobile ? 'mobile' : 'desktop')
             }
             await fs.mkdir(dir, { recursive: true, mode: 0o700 })
+            // 仅对真正的微软登录域省略页面内容与截图；
+            // unknown-login-page 若停在普通页面（如 cn.bing.com / rewards.bing.com），
+            // 仍保存脱敏后的 DOM 与截图，便于排查卡在哪个页面。
             const authenticationPage =
-                category === 'unknown-login-page' ||
                 /(^|\.)(live\.com|microsoftonline\.com|account\.microsoft\.com)$/.test(url.hostname)
             const results = await Promise.allSettled([
                 (authenticationPage
