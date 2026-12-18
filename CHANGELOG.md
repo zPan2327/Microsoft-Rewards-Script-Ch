@@ -5,6 +5,19 @@
 配套仪表盘：**[zPan2327/rewards-dashboard-i18n](https://github.com/zPan2327/rewards-dashboard-i18n)** —
 任务级日志的中文化在仪表盘展示层完成（本仓库保持日志原文，以免破坏解析）。
 
+## [5.0.0-ch.13] - 2026-12-18
+
+主题：**修复 error 诊断包在普通页面不再保存 DOM 与截图的问题（Issue #4 后续）**。
+
+### 修复
+
+- `unknown-login-page` 仅在真正的微软登录域（`live.com` / `microsoftonline.com` / `account.microsoft.com`）
+  省略页面内容与截图；页面停在 `cn.bing.com`、`rewards.bing.com` 等普通页面时，仍生成脱敏后的
+  `dump.html` 与打码 `screenshot.png`，便于排查脚本卡在哪个页面。
+- `ErrorDiagnostic.ts` 通过 Prettier 格式检查，CI 全绿。
+
+配套面板：`rewards-dashboard-i18n v2.4.0-i18n.2`。
+
 ## [5.0.0-ch.12] - 2026-12-17
 
 主题：**推送通知文案跟随面板语言中英切换，并修复 CI 遗留检查**。
